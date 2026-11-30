@@ -9,12 +9,12 @@
         "imageUrl":  "https://raw.githubusercontent.com/TNT24/JellyfinThemeBuilder/main/assets/thumb.jpg",
         "versions":  [
                          {
-                             "version":  "1.2.16.0",
-                             "changelog":  "TV: the Solid Accent Play button now only fills with the accent when it\u0027s selected, like every other button. Before, it looked selected while another button was, and turned grey when it actually was selected.",
+                             "version":  "1.2.17.0",
+                             "changelog":  "Seasonal Picks Banner (the successor to Editor\u0027s Choice) keeps its own look: card corners, shadows and borders, Hide Ratings, Home row spacing and title settings no longer change the banner, just as with Editor\u0027s Choice. Its buttons still follow your theme.",
                              "targetAbi":  "12.1.0.0",
-                             "sourceUrl":  "https://github.com/TNT24/JellyfinThemeBuilder/releases/download/v1.2.16/ThemeBuilder_1.2.16.0.zip",
-                             "checksum":  "938a3062a7ed4f5859848959d8080025",
-                             "timestamp":  "2026-11-09T13:34:50Z"
+                             "sourceUrl":  "https://github.com/TNT24/JellyfinThemeBuilder/releases/download/v1.2.17/ThemeBuilder_1.2.17.0.zip",
+                             "checksum":  "b8f836cab847d6fa4affef3d7f596954",
+                             "timestamp":  "2026-11-30T23:11:23Z"
                          }
                      ]
     }
