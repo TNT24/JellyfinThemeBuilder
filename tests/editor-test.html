@@ -610,6 +610,28 @@
         st.remove(); host.remove();
     })();
 
+    // Seasonal Picks Banner (Editor's Choice's successor): the same, with its own class names.
+    (() => {
+        const st = document.createElement('style');
+        st.textContent = T.buildCss(Object.assign({}, all, { AccentColor: '#e50914', CardBorderWidth: '3', EnableCardShadow: true, HideRatings: true, HomeRowSpacing: '4' }));
+        const host = document.createElement('div');
+        host.innerHTML = '<div class="homeSectionsContainer"><div class="verticalSection section-1 seasonalPicksBannerContainer"><h2 class="sectionTitle sectionTitle-cards">Featured</h2>'
+            + '<div class="splide cardScalable"><span class="seasonalPicksBannerItemRating starRatingContainer">8.1</span>'
+            + '<button class="seasonalPicksBannerItemButton raised button-submit emby-button">Play</button></div></div></div>';
+        document.head.appendChild(st); document.body.appendChild(host);
+        const banner = host.querySelector('.splide.cardScalable');
+        const bs = getComputedStyle(banner);
+        check('Seasonal Picks Banner keeps its shape (no radius, shadow or border)', bs.borderTopLeftRadius === '0px' && bs.boxShadow === 'none' && getComputedStyle(banner, '::before').content === 'none', bs.borderTopLeftRadius + ' | ' + bs.boxShadow + ' | ' + getComputedStyle(banner, '::before').content);
+        check('Seasonal Picks Banner rating stays visible with Hide Ratings on', getComputedStyle(host.querySelector('.seasonalPicksBannerItemRating')).display === 'inline-flex', getComputedStyle(host.querySelector('.seasonalPicksBannerItemRating')).display);
+        const bannerBox = getComputedStyle(host.querySelector('.seasonalPicksBannerContainer'));
+        // Its own 1.8em, not Home row spacing (4em here).
+        const ownSpacing = Math.abs(parseFloat(bannerBox.marginBottom) - 1.8 * parseFloat(bannerBox.fontSize)) < 0.5;
+        check('Seasonal Picks Banner heading and spacing untouched', getComputedStyle(host.querySelector('.sectionTitle-cards')).zoom === '1' && ownSpacing, bannerBox.marginBottom + ' at font ' + bannerBox.fontSize);
+        check('Seasonal Picks Banner button follows the theme', getComputedStyle(host.querySelector('.seasonalPicksBannerItemButton')).backgroundColor === 'rgb(229, 9, 20)', getComputedStyle(host.querySelector('.seasonalPicksBannerItemButton')).backgroundColor);
+        check('Seasonal Picks Banner rules avoid :is() for old TVs', !/:is\([^)]*seasonalPicksBanner/.test(st.textContent));
+        st.remove(); host.remove();
+    })();
+
     // Featured Next Up: rules survive on old TVs (no :is/:has) and avoid flex gap (Chrome 84+).
     (() => {
         const nuCss = T.buildCss(Object.assign(T.defaultValues(), { NextUpLayout: 'featured' }));

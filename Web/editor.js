@@ -966,16 +966,21 @@ html.layout-tv .mainDrawer, html.layout-tv .dialog, html.layout-tv .actionSheet,
 
         css += layoutCss(v);
 
-        // Editor's Choice plugin (featured banner at the top of Home): it builds its banner from Jellyfin classes
-        // (.cardScalable, .starRatingContainer, .sectionTitle-cards), so undo our card, rating, row and font rules
-        // there and keep its own look. Only its button (.button-submit) follows the theme.
-        const ec = '.editorsChoiceContainer';
-        css += `${ec} .splide.cardScalable { border-radius: 0 !important; overflow: visible !important; box-shadow: none !important; contain: layout style !important; }
+        // Featured banners at the top of Home: the Editor's Choice plugin and Seasonal Picks Banner (its successor).
+        // They build their banner from Jellyfin classes (.cardScalable, .starRatingContainer, .sectionTitle-cards),
+        // so undo our card, rating, row and font rules there and keep their own look. Only their buttons
+        // (.button-submit) follow the theme. Written out per banner (no :is()) so old TV browsers keep them.
+        [
+            { ec: '.editorsChoiceContainer', rating: '.editorsChoiceItemRating', ratingDisplay: 'block' },
+            { ec: '.seasonalPicksBannerContainer', rating: '.seasonalPicksBannerItemRating', ratingDisplay: 'inline-flex' }
+        ].forEach(({ ec, rating, ratingDisplay }) => {
+            css += `${ec} .splide.cardScalable { border-radius: 0 !important; overflow: visible !important; box-shadow: none !important; contain: layout style !important; }
 ${ec} .splide.cardScalable::before, ${ec} .splide.cardScalable::after { content: none !important; }
-${ec} .editorsChoiceItemRating { display: block !important; }
+${ec} ${rating} { display: ${ratingDisplay} !important; }
 .homeSectionsContainer > .verticalSection${ec} { margin-bottom: 1.8em !important; }
 .homeSectionsContainer ${ec} .sectionTitle-cards { zoom: 1 !important; text-align: start !important; margin-left: 0 !important; }\n`;
-        if (v.CustomFontFamily) css += `${ec}, ${ec} h1, ${ec} h2, ${ec} h3, ${ec} h4, ${ec} h5, ${ec} h6, ${ec} .textActionButton { font-family: "Noto Sans", sans-serif !important; }\n`;
+            if (v.CustomFontFamily) css += `${ec}, ${ec} h1, ${ec} h2, ${ec} h3, ${ec} h4, ${ec} h5, ${ec} h6, ${ec} .textActionButton { font-family: "Noto Sans", sans-serif !important; }\n`;
+        });
 
         return css;
     }
