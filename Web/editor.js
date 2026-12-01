@@ -2979,15 +2979,23 @@ ${ec} ${rating} { display: ${ratingDisplay} !important; }
 
         // The web client is a SPA: menus are re-rendered and users can log in/out
         // without a page load, so keep re-checking as the DOM changes.
+        // Pages change many times a second while scrolling (posters load in as you go), so the checks run at most once
+        // per frame. requestAnimationFrame runs before the next paint, so a menu still shows its entries straight away.
         let accentTimer = null;
+        let checkScheduled = false;
         const observer = new MutationObserver(() => {
-            refreshAdminState();
-            injectEntryPoints();
-            // Details pages fill in their artwork after navigation; check shortly after changes settle.
-            if (serverSettings && serverSettings.AutoAccentFromBackdrop) {
-                clearTimeout(accentTimer);
-                accentTimer = setTimeout(updateAutoAccent, 300);
-            }
+            if (checkScheduled) return;
+            checkScheduled = true;
+            requestAnimationFrame(() => {
+                checkScheduled = false;
+                refreshAdminState();
+                injectEntryPoints();
+                // Details pages fill in their artwork after navigation; check shortly after changes settle.
+                if (serverSettings && serverSettings.AutoAccentFromBackdrop) {
+                    clearTimeout(accentTimer);
+                    accentTimer = setTimeout(updateAutoAccent, 300);
+                }
+            });
         });
         observer.observe(document.body, { childList: true, subtree: true });
         refreshAdminState();

@@ -1,9 +1,13 @@
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace JellyfinThemeBuilder.Api
@@ -47,8 +51,7 @@ namespace JellyfinThemeBuilder.Api
                     .Replace("__TB_VERSION__", Plugin.VersionText);
             }
 
-            Response.Headers.CacheControl = "no-cache";
-            return Content(_editorScript, "application/javascript");
+            return Cached(_editorScript, "application/javascript");
         }
 
         // The stylesheet the editor generated on its last save.
@@ -60,14 +63,62 @@ namespace JellyfinThemeBuilder.Api
             try
             {
                 // Saved changes should show on the next page load, not whenever the browser cache expires.
-                Response.Headers.CacheControl = "no-cache";
-                return Content(Plugin.Instance.Configuration.GeneratedCss ?? string.Empty, "text/css");
+                return Cached(Plugin.Instance.Configuration.GeneratedCss ?? string.Empty, "text/css");
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[ThemeBuilder] Failed to serve the saved theme CSS.");
                 return Content($"/* Error: {ex.Message} */", "text/css");
             }
+        }
+
+        // "no-cache" makes the browser check with us on every page load, so a saved theme shows straight away. The ETag
+        // (a fingerprint of the content) lets that check answer "304 Not Modified" with no body when nothing changed,
+        // instead of sending the whole 230 KB script and the stylesheet again on every load, on every device.
+        private IActionResult Cached(string content, string contentType)
+        {
+            string etag = ETagFor(content);
+            Response.Headers.CacheControl = "no-cache";
+            Response.Headers.ETag = etag;
+            if (Matches(Request.Headers.IfNoneMatch.ToString(), etag))
+            {
+                return StatusCode(StatusCodes.Status304NotModified);
+            }
+
+            return Content(content, contentType);
+        }
+
+        // The editor script is the same for the life of the DLL, so its fingerprint is worked out once.
+        private static string? _editorScriptETag;
+
+        internal static string ETagFor(string content)
+        {
+            if (ReferenceEquals(content, _editorScript) && _editorScriptETag != null)
+            {
+                return _editorScriptETag;
+            }
+
+            string etag = "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)), 0, 12).ToLowerInvariant() + "\"";
+            if (ReferenceEquals(content, _editorScript))
+            {
+                _editorScriptETag = etag;
+            }
+
+            return etag;
+        }
+
+        // If-None-Match may list several tags, and proxies that compress may mark ours weak (W/"...").
+        internal static bool Matches(string ifNoneMatch, string etag)
+        {
+            if (string.IsNullOrWhiteSpace(ifNoneMatch))
+            {
+                return false;
+            }
+
+            return ifNoneMatch.Split(',')
+                .Select(t => t.Trim())
+                .Select(t => t.StartsWith("W/", StringComparison.Ordinal) ? t.Substring(2) : t)
+                .Any(t => t == "*" || t == etag);
         }
 
         private static JsonElement EmptyObject()
@@ -83,7 +134,6 @@ namespace JellyfinThemeBuilder.Api
         [Produces("application/json")]
         public IActionResult GetSettings()
         {
-            Response.Headers.CacheControl = "no-cache";
             var config = Plugin.Instance.Configuration;
             // Serialize properly so a damaged SettingsJson can't make the whole response invalid (every user's
             // browser reads this); fall back to no settings, i.e. the defaults.
@@ -100,7 +150,7 @@ namespace JellyfinThemeBuilder.Api
             }
 
             string json = JsonSerializer.Serialize(new { version = Plugin.VersionText, cssVersion = config.CssVersion ?? "", settings });
-            return Content(json, "application/json");
+            return Cached(json, "application/json");
         }
 
         // How adding the script to the web client went (registration with File Transformation and the periodic check),
