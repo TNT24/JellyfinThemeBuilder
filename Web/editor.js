@@ -2839,8 +2839,10 @@ ${ec} ${rating} { display: ${ratingDisplay} !important; }
         const names = [null].concat(...PRESET_GROUPS.map(g => g[1]));
         const swatch = (name) => {
             const v = name ? themeSettingsFor(name) : serverSettings;
-            const bg = v.EnableOledBlack ? '#000' : v.BackgroundColor;
-            return `<span style="display: inline-flex; width: 38px; height: 26px; border-radius: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,0.15); flex-shrink: 0;"><span style="flex: 2; background: ${bg};"></span><span style="flex: 1; background: ${v.AccentColor};"></span></span>`;
+            // Saved values go into HTML here, so only let through what a colour is made of.
+            const colour = (c) => /^[#\w(),.% -]*$/.test(String(c)) ? c : '#000';
+            const bg = v.EnableOledBlack ? '#000' : colour(v.BackgroundColor);
+            return `<span style="display: inline-flex; width: 38px; height: 26px; border-radius: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,0.15); flex-shrink: 0;"><span style="flex: 2; background: ${bg};"></span><span style="flex: 1; background: ${colour(v.AccentColor)};"></span></span>`;
         };
         dlg.innerHTML = `
             <div style="width: 100%; max-width: 380px; background: #1b1b1b; color: #eee; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 18px; box-shadow: 0 10px 40px rgba(0,0,0,0.7);">

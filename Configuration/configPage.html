@@ -320,12 +320,12 @@
                     status.innerHTML =
                         check(injected, 'Theme added to the web client', (injected ? 'File Transformation is adding the theme and editor to every page. ' : 'Not found in index.html. ') + startup) +
                         check(saved, 'Theme saved', saved ? Math.round(css.length / 1024) + ' KB of theme styles.' : 'Nothing saved yet. Open the editor and click Save & Reload.') +
-                        check(!saved || upToDate, 'Built by this version', upToDate ? 'The saved theme matches v' + version + '.' : saved ? 'Built by ' + (info.cssVersion || 'an older version') + '. It rebuilds the next time an admin opens the web client.' : 'Not saved yet.') +
+                        check(!saved || upToDate, 'Built by this version', upToDate ? 'The saved theme matches v' + esc(version) + '.' : saved ? 'Built by ' + esc(info.cssVersion || 'an older version') + '. It rebuilds the next time an admin opens the web client.' : 'Not saved yet.') +
                         check(tvCopy, 'TV apps covered', tvCopy ? 'A copy is in Dashboard > General > Custom CSS.' : 'No copy in Custom CSS yet. Save the theme once.');
 
                     // Summary of the current theme.
                     var bg = s.EnableOledBlack ? '#000000' : (s.BackgroundColor || '#101010');
-                    var sw = function (c, label) { return '<span class="tbc-swatch"><i style="background:' + c + '"></i>' + label + '</span>'; };
+                    var sw = function (c, label) { return '<span class="tbc-swatch"><i style="background:' + esc(c) + '"></i>' + esc(label) + '</span>'; };
                     page.querySelector('#tbcSwatches').innerHTML = info && info.settings && Object.keys(info.settings).length
                         ? sw(accent, 'Accent ' + accent) + sw(bg, s.EnableOledBlack ? 'OLED black' : 'Background ' + bg) + sw(s.SurfaceColor || '#202020', 'Menus')
                         : '<span class="tbc-muted">Jellyfin\'s default look (nothing saved yet).</span>';
@@ -335,10 +335,10 @@
                     if (on('HeaderTransparentTop')) features.push('transparent top bar');
                     if (on('EnableHoverGlow')) features.push('hover glow');
                     if (on('GlassMenus')) features.push('glass menus');
-                    if (on('NightMode')) features.push('night mode ' + s.NightStart + ':00–' + s.NightEnd + ':00');
+                    if (on('NightMode')) features.push('night mode ' + esc(s.NightStart) + ':00–' + esc(s.NightEnd) + ':00');
                     var hidden = Object.keys(s).filter(function (k) { return /^Hide/.test(k) && on(k); }).length;
                     page.querySelector('#tbcSummary').innerHTML =
-                        '<dt>Corners</dt><dd>' + (s.BorderRadius || '0.2') + ' em</dd>' +
+                        '<dt>Corners</dt><dd>' + esc(s.BorderRadius || '0.2') + ' em</dd>' +
                         '<dt>Hidden items</dt><dd>' + hidden + '</dd>' +
                         '<dt>Personal themes</dt><dd>' + (on('AllowUserThemes') ? 'Allowed (users see "My Theme")' : 'Off') + '</dd>' +
                         '<dt>Extras</dt><dd>' + (features.length ? features.join(', ') : 'None') + '</dd>';

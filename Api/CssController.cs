@@ -68,7 +68,7 @@ namespace JellyfinThemeBuilder.Api
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[ThemeBuilder] Failed to serve the saved theme CSS.");
-                return Content($"/* Error: {ex.Message} */", "text/css");
+                return Content("/* The theme could not be loaded. See the server log. */", "text/css");
             }
         }
 
