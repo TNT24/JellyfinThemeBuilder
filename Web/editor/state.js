@@ -141,7 +141,7 @@ let essentialsOnly = prefs.get('essentials', '1') !== '0';
 
 // Which options show: search text and "Changed only" (both look across every group), else the group tab and the
 // Essentials view. Options that hang off a checkbox fold away while it doesn't let them work (search and Changed only
-// still find them, greyed out). A search shows matches even inside collapsed sections.
+// still find them, greyed out). Both show matches even inside collapsed sections.
 function applyFilter() {
     const term = searchText(el('search').value.trim());
     const changedOnly = el('changed_only').checked;
@@ -171,7 +171,7 @@ function applyFilter() {
             h.style.display = [...h.querySelectorAll('.tb-field')].some(row => row.style.display !== 'none') ? '' : 'none';
         });
         s.style.display = visible ? '' : 'none';
-        s.classList.toggle('tb-searching', !!term);
+        s.classList.toggle('tb-searching', !browsing);
         if (visible) any = true;
     });
     document.querySelectorAll('#tb-live-panel .tb-group').forEach(b => {

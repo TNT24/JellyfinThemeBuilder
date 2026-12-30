@@ -91,6 +91,9 @@
 #tb-live-panel .tb-chev { display: inline-block; width: 1em; margin-left: -4px; color: #888; transition: transform 0.15s; }
 #tb-live-panel .tb-collapsed .tb-chev { transform: rotate(-90deg); }
 #tb-live-panel .tb-collapsed:not(.tb-searching) :is(.tb-field, .tb-hide-list) { display: none !important; }
+/* A collapsed section shows the "changed" dot of the options inside it. */
+#tb-live-panel h3 { position: relative; }
+#tb-live-panel .tb-collapsed:not(.tb-searching):has(.tb-changed) h3::before { content: ''; position: absolute; left: -13px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--tb-accent-on, #00a4dc); }
 #tb-live-panel .tb-field { position: relative; margin-bottom: 14px; }
 #tb-live-panel .tb-field.tb-changed::before { content: ''; position: absolute; left: -13px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--tb-accent-on, #00a4dc); }
 #tb-live-panel .tb-field.tb-child { margin-left: 8px; padding-left: 14px; border-left: 2px solid rgba(255,255,255,0.1); }
