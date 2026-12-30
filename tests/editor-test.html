@@ -720,7 +720,7 @@
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(T.buildCss(T.defaultValues()).replace(/@import[^;]*;/g, ''));
         const rules = [...sheet.cssRules];
-        const bare = rules.some(r => r.selectorText && r.selectorText.indexOf('scrollSlider') !== -1);
+        const bare = rules.some(r => r.selectorText && r.selectorText.indexOf('scrollSlider') !== -1 && /padding/.test(r.style.cssText));
         const inHover = rules.some(r => r.media && /hover: hover/.test(r.media.mediaText) && r.cssText.indexOf('.emby-scroller .scrollSlider') !== -1);
         check('row zoom padding only applies with a hover pointer (not phone / TV)', !bare && inHover, 'bare=' + bare + ' inHover=' + inHover);
     })();
@@ -810,13 +810,19 @@
         check('page gradient on TVs is a layer of its own, not a repeating background', /html\.tb-tv, html\.layout-tv \{ background: #0b0c0f !important; \}\s*html\.tb-tv::before, html\.layout-tv::before \{[^}]*position: fixed[^}]*linear-gradient/.test(css2('Hulu', {})) && !css2('Netflix Red', {}).includes('::before { content: \'\'; position: fixed'));
         check('TV: thin outline around the focused poster', /border-width: 0\.2em !important; margin: 0\.3em/.test(css2('Hulu', {})));
         check('TV: the focused tab is a capsule around its name', /html\.layout-tv \.headerTabs \.emby-tab-button\.show-focus:focus > \.emby-button-foreground \{ background-color/.test(css2('Hulu', {})));
-        check('TV: banner styles have a picture on the details page', /layout-tv\.tb-details\.tb-tv-art #tb-tv-art \{ display: block/.test(css2('Hulu', {})) && !css2('Hulu', { BannerStyle: 'default' }).includes('#tb-tv-art'));
+        check('TV: banner styles have a picture on the details page', /layout-tv\.tb-details\.tb-tv-art #tb-tv-art \{ display: block/.test(css2('Hulu', {})) && css2('Nord', {}).includes('--tb-tv-picture: 1') && !css2('Nord', { TvPlainBackground: true }).includes('#tb-tv-art'));
+        check('TV: the player\'s top bar lets the video through', /layout-tv \.skinHeader\.osdHeader \{ background: linear-gradient/.test(css2('Hulu', {})));
+        check('TV: posters line up with their headings, and episodes are smaller', /layout-tv \.itemsContainer\.scrollSlider[^{]*\{ margin-left: -0\.5em/.test(css2('Hulu', {})) && /layout-tv \.itemDetailPage \.listItemImage-large-tv \{ width: 20vw/.test(css2('Hulu', {})));
         { const t = css2('Hulu', {}); check('TV: home banner, logo and description as on computers', /html\.tb-js\.layout-tv \.homePage[^{]*\{ margin-top: -6\.7em/.test(t) && /html\.tb-js\.layout-tv \.homePage[^{]*\.splide__track[^{]*\{ height: 72vh/.test(t) && /layout-tv\.tb-tv-art \.itemDetailPage \.detailLogo/.test(t) && /html\.tb-js\.layout-tv[^{]*> \.detailSectionContent \{ order: 0/.test(t)); }
         { const d = document.createElement('div'); document.documentElement.classList.add('tb-js', 'layout-desktop'); const st = document.createElement('style'); st.textContent = css2('Hulu', {}).replace(/@import url\([^)]*\);/g, ''); document.head.appendChild(st); document.body.appendChild(d);
             const shown = (logo, names) => { d.innerHTML = '<div class="itemDetailPage"><div class="detailLogo ' + logo + '"></div><div class="detailPageWrapperContainer"><div class="nameContainer">' + names + '</div></div></div>'; return [...d.querySelectorAll('.nameContainer > *')].map(e => { const s = getComputedStyle(e); return s.display !== 'none' && s.fontSize !== '0px' ? 1 : 0; }).join(''); };
             const ep = '<h1 class="parentName">Show</h1><h3 class="itemName">Season 1</h3>', film = '<h1 class="itemName parentNameLast">Film</h1>', foreign = '<h1 class="itemName withOriginalTitle">Film</h1><h4 class="itemName originalTitle">Le film</h4>', album = '<h1 class="itemName parentNameLast">Album</h1><h3 class="parentName musicParentName">Artist</h3>';
             const got = [shown('', ep), shown('', film), shown('', foreign), shown('', album), shown('hide', ep), shown('hide', film)].join(' '); st.remove(); d.remove(); document.documentElement.classList.remove('tb-js', 'layout-desktop');
             check('names a title logo already shows are hidden', got === '01 0 01 11 11 1', got); }
+        { const all = Object.keys(T.PRESETS).filter(n => !/seasonalPicksBannerPlayButton:not\(:focus\) \{[^}]*opacity: 1/.test(css2(n, {})));
+            check('the TV banner\'s Play button is readable without focus in every preset', !all.length, all.join());
+            const inset = n => /layout-tv [^{}]*\.seasonalPicksBannerContainer \{ padding-left: 3\.3%/.test(css2(n, {}));
+            check('only the framed Home banner has side margins on TVs', inset('Netflix Red') && !inset('Hulu') && !inset('Jellyfin Default')); }
         { const t = css2('Disney+', { TextScale: 110 });
             check('text size on a TV app in the desktop layout grows from the TV size', /min-height: 1000px\) \{ html\.tb-tv\.layout-desktop \{ font-size: 29\.70px/.test(t));
             check('side rail: not on TVs', !/\.layout-desktop body:not\(\.dashboardDocument\)/.test(t) && t.includes('.layout-desktop:not(.tb-tv) body:not(.dashboardDocument)')); }

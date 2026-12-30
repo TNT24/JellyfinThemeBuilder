@@ -112,8 +112,18 @@ ${bare} > .cardText:last-child { padding-bottom: ${v.ProgressPosition === 'inset
     const textAreas = ['.detailRibbon', '.detailPagePrimaryContent', '.detailPagePrimaryContainer.padded-left', '.detailPageContent'].map(deskTv).join(', ');
     // TV layout: room between the top bar and the title, and around the buttons, where the focused one grows over its neighbours.
     css += `.layout-tv .itemDetailPage .detailRibbon { padding-top: 1.5em; }
+.layout-tv .itemDetailPage .detailImageContainer .card { margin-top: 1.5em; }
 .layout-tv .itemDetailPage .mainDetailButtons .detailButton { margin: 0 0.35em 0 0 !important; }
 .layout-tv .itemDetailPage .mainDetailButtons .detailButton.show-focus:focus { transform: scale(1.06) !important; }\n`;
+    // Posters have half an em around them there for the focus frame: start the rows that much earlier, so posters line up with headings.
+    css += `.layout-tv .itemsContainer.scrollSlider, .layout-tv .itemsContainer.vertical-wrap:not(.centered), .layout-tv #childrenContent { margin-left: -0.5em; }
+.layout-tv .card.show-focus:not(.show-animation) .cardBox > .cardText { margin-left: 0.5em; margin-right: 0.5em; }
+/* A collection's rows sit inside an area that has the page's margin already. */
+.itemDetailPage .collectionItems .verticalSection > .padded-left, .itemDetailPage .collectionItems .verticalSection > .sectionTitleContainer.padded-left { padding-left: 0 !important; }
+/* The player's top bar: a shade over the video, as on computers, not a solid block. */
+html.layout-tv .skinHeader.osdHeader { background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%) !important; box-shadow: none !important; border: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* Episodes: three or four on a screen, not two. */
+.layout-tv .itemDetailPage .listItemImage-large-tv { width: 20vw !important; height: 11.25vw !important; }\n`;
     if (v.HideDetailPoster || v.DetailPosterSide === 'right') css += `${deskTv('.detailPageContent .detailPagePrimaryContent')} { padding-left: 0 !important; padding-right: 0 !important; }\n`;
     if (v.HideDetailPoster) {
         // Without the poster, give its space back instead of leaving a gap.
@@ -225,26 +235,48 @@ function cssStr(s) {
     return String(s).trim().replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\r\n]+/g, ' ');
 }
 
-// Looks borrowed from streaming apps: the hero banner, how the top bar marks the current page, bright titles, plain links.
-// The details page's banner in the streaming services' layouts. On desktop Jellyfin's own banner is only a gap that shows the shared,
-// fixed backdrop layer dimmed to 14%; these make that layer the banner: at the top of the page, scrolling with it, undimmed
-// except where the text sits.
-// The runtime marks <html> with what is showing (tb-details, tb-art, tb-mui, tb-tv; see watchPage): TV apps that run the desktop
-// layout can have browsers from before :has(), which kept the gap for the picture but dropped the picture.
-function bannerCss(v, bg, pageText) {
-    // With a title logo, the same name in text goes: the film or show's own, or the show's on its seasons and episodes (whose own
-    // name then leads). Albums keep theirs, as their logo is the artist's. nth-last-child(2): a name with only its original title after it.
-    // The show's name is also the way back to the show, so its link is laid over the logo: click it, or go up to it with the remote.
-    const nameless = (where, width) => {
-        const names = `${where} .itemDetailPage .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer >`;
-        return `${names} .itemName:only-child { font-size: 0; margin: 0; }
+// With a title logo, the same name in text goes: the film or show's own, or the show's on its seasons and episodes (whose own
+// name then leads). Albums keep theirs, as their logo is the artist's. nth-last-child(2): a name with only its original title after it.
+// The show's name is also the way back to the show, so its link is laid over the logo: click it, or go up to it with the remote.
+function namelessCss(v, pageText, where, width) {
+    const names = `${where} .itemDetailPage .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer >`;
+    return `${names} .itemName:only-child { font-size: 0; margin: 0; }
 ${names} .withOriginalTitle:first-child:nth-last-child(2) { display: none !important; }
 ${where} .itemDetailPage .nameContainer { position: relative; }
 ${names} .parentName:first-child { position: absolute; bottom: calc(100% + 1vh); ${v.DetailAlign === 'center' ? 'left: 50%; transform: translateX(-50%);' : 'left: 0;'} width: ${width}; height: 17vh; margin: 0 !important; padding: 0 !important; font-size: 0 !important; z-index: 1; }
 ${names} .parentName:first-child bdi, ${names} .parentName:first-child a { display: block; width: 100%; height: 100%; margin: 0 !important; padding: 0 !important; background: none !important; transform: none !important; }
 ${names} .parentName:first-child a:focus { box-shadow: 0 0 0 2px ${rgba(pageText, 0.9)} !important; border-radius: 6px !important; outline: none !important; }
 ${names} .parentName:first-child + .itemName { font-size: 1.5em; margin-top: 0; }\n`;
-    };
+}
+
+// The details page without a Banner Style, in the TV layout. Computers show a dimmed picture with the title's logo across the top there;
+// Jellyfin shows neither on TVs. The runtime loads the picture (tb-tv-art, see bannerCss).
+function plainTvArtCss(v, bg, pageText) {
+    const on = 'html.layout-tv.tb-details.tb-tv-art', left = v.HideDetailPoster || v.DetailPosterSide === 'right' ? '3.3%' : '32.45vw';
+    let css = `${tvArtLayer(`linear-gradient(to top, ${rgba(bg, 0.97)} 20%, ${rgba(bg, 0.72)} 100%)`)}${tvBar('html.layout-tv.tb-tv-art', bg)}`;
+    if (!v.HideDetailLogo && v.DetailAlign !== 'center') css += `${on} .itemDetailPage .detailLogo:not(.hide) { display: block !important; top: 6em; height: 15vh; width: 30vw; left: ${left} !important; right: auto !important; background-position: left bottom; }
+${on} .itemDetailPage .detailLogo:not(.hide) ~ .detailPageWrapperContainer .detailRibbon { padding-top: calc(15vh + 2.8em) !important; }
+${namelessCss(v, pageText, 'html.layout-tv.tb-tv-art', '30vw')}`;
+    return css;
+}
+
+// The picture's own layer: it fills the screen and stays put while the page scrolls over it, which TVs draw cheaply.
+function tvArtLayer(shade) {
+    return `#tb-tv-art { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; background-position: center; background-size: cover; will-change: transform; }
+html.layout-tv.tb-details.tb-tv-art #tb-tv-art { display: block; }
+#tb-tv-art::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: ${shade}; }
+html { --tb-tv-picture: 1; }
+html.layout-tv.tb-tv-art .backdropContainer { display: none; }
+html.layout-tv.tb-tv-art .backgroundContainer { background: transparent !important; }\n`;
+}
+
+// The details page's banner in the streaming services' layouts. On desktop Jellyfin's own banner is only a gap that shows the shared,
+// fixed backdrop layer dimmed to 14%; these make that layer the banner: at the top of the page, scrolling with it, undimmed
+// except where the text sits.
+// The runtime marks <html> with what is showing (tb-details, tb-art, tb-mui, tb-tv; see watchPage): TV apps that run the desktop
+// layout can have browsers from before :has(), which kept the gap for the picture but dropped the picture.
+function bannerCss(v, bg, pageText) {
+    const nameless = (where, width) => namelessCss(v, pageText, where, width);
     const page = 'html:not(.layout-tv) .itemDetailPage', desk = 'html.tb-js.layout-desktop .itemDetailPage', style = v.BannerStyle;
     const details = 'html.tb-details.layout-desktop', bare = 'html.tb-details.layout-desktop:not(.tb-art) .itemDetailPage', dim = Number(v.BannerDim);
     const centred = v.DetailAlign === 'center', card = style === 'card';
@@ -297,15 +329,8 @@ ${tv} .backgroundContainer.withBackdrop { background: ${layers.join(', ')} !impo
 html.tb-tv .itemDetailPage .itemBackdrop { -webkit-mask-image: none; mask-image: none; }
 html.tb-tv.layout-desktop .itemDetailPage .itemBackdrop::after { content: none !important; }\n`;
     // TV layout: Jellyfin shows no banner there, so the runtime puts the picture on a layer of its own (tb-tv-art, see tvPicture).
-    // It fills the screen and stays put while the page scrolls over it, which TVs draw cheaply.
     const wide = style === 'split' ? `linear-gradient(to right, ${bg} 25%, ${rgba(bg, 0.35)} 75%)` : `linear-gradient(to right, ${rgba(bg, 0.94)} 0%, ${rgba(bg, 0.3)} 75%)`;
-    css += `#tb-tv-art { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; background-position: center; background-size: cover; will-change: transform; }
-html.layout-tv.tb-details.tb-tv-art #tb-tv-art { display: block; }
-#tb-tv-art::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: ${dim > 0 ? `linear-gradient(${rgba('#000000', dim)}, ${rgba('#000000', dim)}), ` : ''}linear-gradient(to top, ${rgba(bg, 0.95)} 0%, ${rgba(bg, 0)} 65%), ${centred ? rgba(bg, 0.55) + ' none' : wide}; }
-html { --tb-tv-picture: 1; }
-html.layout-tv.tb-tv-art .backdropContainer { display: none; }
-html.layout-tv.tb-tv-art .backgroundContainer { background: none !important; }
-html.layout-tv.tb-details.tb-tv-art .itemDetailPage .detailRibbon { padding-top: 26vh !important; }
+    css += `${tvArtLayer(`${dim > 0 ? `linear-gradient(${rgba('#000000', dim)}, ${rgba('#000000', dim)}), ` : ''}linear-gradient(to top, ${rgba(bg, 0.95)} 0%, ${rgba(bg, 0)} 65%), ${centred ? rgba(bg, 0.55) + ' none' : wide}`)}html.layout-tv.tb-details.tb-tv-art .itemDetailPage .detailRibbon { padding-top: 26vh !important; }
 /* The title's logo in place of a plain title, right above the details, as on computers. */
 ${v.HideDetailLogo ? '' : `html.layout-tv.tb-tv-art .itemDetailPage .detailLogo:not(.hide) { display: block !important; top: calc(3.6em + 8vh); height: 17vh; width: 30vw; ${centred ? 'left: 50% !important; right: auto !important; transform: translateX(-50%); background-position: center bottom;' : 'left: 3.3% !important; right: auto !important; background-position: left bottom;'} }
 ${nameless('html.layout-tv.tb-tv-art', '30vw')}`}
@@ -358,6 +383,8 @@ html.tb-tv${slide.slice(4)} .seasonalPicksBannerContent { box-shadow: inset 0 -3
     }
     // The TV layout gets the same banner. Its top bar is a different one, which scrolls away with the page: the page leaves 6.7em for it.
     css += css.split('\n').filter(l => l && !l.includes('.tb-mui')).join('\n').split('.layout-desktop').join('.layout-tv') + '\n';
+    // Banner sections have no side margins in the TV layout, and the framed picture needs them.
+    if (card) css += `${banner.split('.layout-desktop').join('.layout-tv')} { padding-left: 3.3% !important; padding-right: 3.3% !important; margin-top: -1.8em !important; }\n`;
     // Without a mask the banner ends in the page's colour, and a gradient page is another shade there: blend it in below.
     if (!card) css += `html.tb-js.layout-tv .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded { position: relative; }
 html.tb-js.layout-tv .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded::before { content: ''; position: absolute; top: ${high}vh; left: 0; right: 0; height: 40vh; z-index: -1; pointer-events: none; background: linear-gradient(to bottom, ${bg}, ${rgba(bg, 0)}); }
@@ -411,11 +438,14 @@ html.tb-docked body .MuiAppBar-root${links} > .MuiToolbar-root:nth-child(2) { ri
 }\n`;
 }
 
+// Looks borrowed from streaming apps: the hero banner, how the top bar marks the current page, bright titles, plain links.
 function styleCss(v, bg) {
     const pageText = contrastText(bg);
     let css = '';
     if (v.BannerStyle !== 'default') css += bannerCss(v, bg, pageText);
+    else if (!v.TvPlainBackground) css += plainTvArtCss(v, bg, pageText);
     if (v.HomeBannerStyle !== 'default') css += homeBannerCss(v, bg);
+    else css += `.layout-tv .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer .seasonalPicksBannerItemBanner .seasonalPicksBannerContent { padding-left: 3.3%; padding-right: 3.3%; }\n`;
     if (v.TopBarLayout === 'floating' || v.TopBarLayout === 'side') css += barCss(v);
     if (v.LibraryTiles === 'chips') {
         ['CollectionFolder', 'UserView'].forEach(type => {
@@ -477,11 +507,12 @@ ${inOrder(' > .itemDetailsGroup')} { order: 2; }\n`;
     if (v.FilledPlayButton && !v.LinkPlayToAccent) {
         const c = v.PlayButtonColor, text = contrastText(c);
         css += `html:not(.layout-tv) .editorsChoiceContainer .button-submit, html:not(.layout-tv) .seasonalPicksBannerContainer .button-submit { background-color: ${c} !important; color: ${text} !important; }
-/* TVs: solid only with the remote on it, as on the details page. */
-html.layout-tv .seasonalPicksBannerContainer .seasonalPicksBannerPlayButton { background-color: ${rgba(contrastText(bg), 0.15)} !important; color: ${contrastText(bg)} !important; box-shadow: inset 0 0 0 0.12em ${contrastText(bg)} !important; opacity: 1 !important; }
+/* TVs: solid only with the remote on it (below), as on the details page. */
 html.layout-tv .seasonalPicksBannerContainer .seasonalPicksBannerPlayButton:focus { background-color: ${c} !important; color: ${text} !important; box-shadow: none !important; }
 html:not(.layout-tv) .MuiButtonGroup-root:has([data-testid="PlayArrowIcon"], [data-testid="ShuffleIcon"]) > .MuiButton-containedPrimary { background-color: ${c} !important; color: ${text} !important; border-color: ${rgba(text, 0.2)} !important; }\n`;
     }
+    // The banner's Play button on TVs has no colour of its own and looked switched off until the remote was on it.
+    css += `html.layout-tv .seasonalPicksBannerContainer .seasonalPicksBannerPlayButton:not(:focus) { background-color: ${rgba(contrastText(bg), 0.15)} !important; color: ${contrastText(bg)} !important; box-shadow: inset 0 0 0 0.12em ${contrastText(bg)} !important; opacity: 1 !important; }\n`;
     if (v.PlainLinks) css += `.itemDetailPage .itemDetailsGroup a, .itemDetailPage .itemExternalLinks a, .itemDetailPage .itemGenres a, .itemDetailPage .itemTags a, .itemDetailPage .overview-expand { color: ${rgba(pageText, 0.87)} !important; font-weight: 400 !important; }\n`;
     return css;
 }
@@ -1068,7 +1099,7 @@ const PRESETS = {
         BorderRadius: '0.8', GridSpacing: '0.6', EnableHoverZoom: true, EnableCardShadow: true,
         CardBorderWidth: '1', CardBorderColor: '#a970ff', CardBorderOpacity: '0.35',
         EnableHoverGlow: true, GlowSize: '18', CardButtonGlow: true,
-        CardTitleBold: true, CardTitlePosition: 'overlay', CardButtonPlayedColor: '#a970ff',
+        CardTitleBold: true, CardButtonPlayedColor: '#a970ff',
         ProgressTrackerColor: '#a970ff', ProgressBarHeight: '0.3', ProgressTrackerRadius: '1',
         BannerStyle: 'hero', HideDetailPoster: true, RibbonOpacity: '0', BrightTitles: true, NavStyle: 'pill', TopBarLayout: 'floating', HomeBannerStyle: 'full',
         FilledPlayButton: true, PlayButtonShape: 'pill', AccentPlayerButtons: true
