@@ -1,5 +1,5 @@
 # Builds a release package of Theme Builder:
-#   release\ThemeBuilder_<version>.zip   DLL + meta.json, ready to unzip into /config/plugins/ThemeBuilder/
+#   release\ThemeBuilder_<version>.zip   DLLs + meta.json, ready to unzip into /config/plugins/ThemeBuilder/
 #   release\manifest.json                Jellyfin plugin-repository manifest (with the zip's MD5 checksum)
 #   manifest.json                        the same, at the repo root: what users' servers read
 #   release\checksums.txt                MD5 and SHA-256 of the zip
@@ -31,10 +31,12 @@ if (-not $SkipTests) {
     Write-Host "Running tests..." -ForegroundColor Cyan
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tests\run-tests.ps1')
     if ($LASTEXITCODE -ne 0) { Write-Error "Tests failed; not packaging. (Use -SkipTests to override.)" }
+    dotnet test (Join-Path $PSScriptRoot 'tests\ThemeBuilder.Tests') -c Release --nologo -v q
+    if ($LASTEXITCODE -ne 0) { Write-Error "Server tests failed; not packaging. (Use -SkipTests to override.)" }
 }
 
 Write-Host "Building..." -ForegroundColor Cyan
-dotnet build -c Release --nologo -v q
+dotnet build JellyfinThemeBuilder.csproj -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { Write-Error "Build failed." }
 
 $dll = Join-Path $PSScriptRoot 'bin\Release\net10.0\JellyfinThemeBuilder.dll'
@@ -51,7 +53,9 @@ $outDir = Join-Path $PSScriptRoot 'release'
 $stage = Join-Path $outDir 'stage'
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
-Copy-Item $dll $stage
+# Jint (with its parser, Acornima) builds the theme on the server. The plugin can't load without them.
+$assemblies = @('JellyfinThemeBuilder.dll', 'Jint.dll', 'Acornima.dll')
+foreach ($name in $assemblies) { Copy-Item (Join-Path (Split-Path $dll) $name) $stage }
 
 # meta.json: what Jellyfin writes next to an installed plugin. Shipping it keeps name/version/status correct.
 $meta = [ordered]@{
@@ -67,7 +71,7 @@ $meta = [ordered]@{
     version     = $version
     status      = "Active"
     autoUpdate  = $true          # Jellyfin keeps this value when installing from the repository
-    assemblies  = @("JellyfinThemeBuilder.dll")
+    assemblies  = $assemblies
 }
 [IO.File]::WriteAllText((Join-Path $stage 'meta.json'), ($meta | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 

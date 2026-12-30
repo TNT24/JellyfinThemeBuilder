@@ -17,7 +17,7 @@ Read this before starting the next plugin.
   and the `EmbeddedResourcePath` is `<RootNamespace>.<Folder>.<File>` (e.g. `JellyfinThemeBuilder.Configuration.configPage.html`).
 - Build: `dotnet build -c Release`. Deploy the DLL to `/config/plugins/<PluginName>/`, restart the container.
 - Give every plugin its own **unique GUID** (don't reuse placeholder GUIDs like `12345678-...`). Keep it in one
-  `const` and hand it to any client script from the server (Theme Builder replaces `__TB_PLUGIN_ID__` in editor.js).
+  `const`.
 - Set `<Version>`/`<AssemblyVersion>` in the csproj and bump it every release, or Dashboard > Plugins can't tell builds apart.
 - When the GUID or version changes on a manually installed plugin, delete the plugin folder's `meta.json` before
   restarting so Jellyfin regenerates it from the DLL (it caches id/version/status there).
@@ -193,29 +193,45 @@ and then and check your marker is in it (Theme Builder re-registers if not, reco
 ## 10. UX patterns that worked
 
 - Live preview: inject a `<style id="…-live">` with the generated CSS while the editor is open; remove it on close to discard.
-- A mini mock preview (poster, hovered poster, buttons, banner) in its own column, updated on every input.
-- Save = write settings JSON + generated CSS to plugin config, sync the branding block, then `location.reload()`.
-- Keep settings as a JSON blob (`SettingsJson`) so new options need **no C# changes**. The field list in JS is the schema.
+- Preview on the real page (docked panel) and in real frames, not a mock-up: a mock-up only shows what it was taught (it ignored 60 of 133 options).
+- A live preview must switch the saved stylesheets **off**, not sit on top of them, or turning an option off shows nothing.
+- Keep settings as a JSON blob (`SettingsJson`) so new options need **no C# changes**. The field list in `Web/shared/options.js` is the schema.
 - Fixed-colour Save button (doesn't follow the theme, so it's always findable).
 - Auto text contrast (WCAG luminance → black or white) for anything drawn on a user-chosen colour.
 
+## Theme Builder 1.3 architecture
+
+- **`Web/shared/`** (colour, options, theme) is the CSS builder. The server runs it with **Jint** (`Engine/ThemeEngine.cs`), the
+  editor runs the same files for its live preview, so there is one source of truth. It may only use plain JavaScript: no DOM.
+- **`Web/runtime.js`** is what every page loads, still served as `/ThemeBuilder/editor.js` because other things look for that
+  address. **`Web/editor/`** is only downloaded when an admin opens the editor (`editor-ui.js`, `editor.css`).
+- `Engine/WebAssets.cs` lists the files and joins them into one function scope: no build step. Add a new file to its list.
+- One option = one entry in `options.js`, with everything about it (needs, devices, keywords). `normaliseSettings` checks every value.
+- `Engine/ThemeService.cs` decides which theme shows (schedule, else the everyday one), builds, caches and syncs Custom CSS.
+  style.css uses `--tbt-*` variables for the accent; the TV copy has colours written out, because old TVs lack variables.
+- **Preview frames**: `index.html?tbframe=tv`. An inline script in `<head>` answers `localStorage.layout` inside that frame only.
+- **Card titles**: `cardBuilder.js` only wraps them in `.cardFooter` with `cardLayout` or a logo. Ordinary posters have `.cardText`
+  straight in `.cardBox` (10.10 to 12.4). Always cover both.
+- **Details banner on desktop (12.x)**: `.itemBackdrop` is an empty gap; the picture is `.backdropContainer` (fixed), seen through
+  `.backgroundContainer.withBackdrop` at 0.86. Only phones and older clients paint `.itemBackdrop` itself.
+- A plugin with NuGet dependencies has to ship their DLLs and list them in meta.json `assemblies`.
+
 ## Theme Builder 1.2.0 architecture (lessons worth reusing)
 
-- **Keep big JS out of C#.** The editor lives in `Web/editor.js` (EmbeddedResource). The controller reads it once, replaces
-  `__TB_PLUGIN_ID__` / `__TB_VERSION__` placeholders, caches it, and serves it. This means real syntax highlighting and it can be tested on its own.
+- **Keep big JS out of C#.** The scripts live in `Web/` (EmbeddedResource). The server reads them once, replaces the
+  `__TB_VERSION__` placeholder, caches and serves them. This means real syntax highlighting and it can be tested on its own.
 - **Anonymous read-only settings endpoint.** Non-admin users can't read plugin configuration, so `GET /ThemeBuilder/settings`
   returns the public bits (settings JSON + versions). Never put secrets in there.
 - **Server-side branding copy.** `IServerConfigurationManager.GetConfiguration<BrandingOptions>("branding")` /
   `SaveConfiguration("branding", …)` read and write Custom CSS from C#. Theme Builder's startup service re-adds its marked
   block from the saved CSS when it's missing or stale (`BrandingSync.Merge`, same result as the editor's save).
-- **Rebuilding generated output after an update.** The server has no JS engine, so CSS is built in the browser. The config
-  stores `CssVersion`; when an admin's browser sees it differs from the running plugin version, it regenerates the CSS, re-syncs
-  the branding Custom CSS copy (for TV apps), and saves. So after an update, an admin has to open the web client once.
+- **Rebuilding generated output after an update.** The startup service rebuilds the CSS and the Custom CSS copy. (Until 1.3 an
+  admin's browser had to do it, because the server had no JS engine.)
 - **Personal per-user data** can be stored with `ApiClient.getDisplayPreferences(id, userId, client)` / `CustomPrefs`, with no
   server code needed. Keep a localStorage fallback.
-- **Undo for admins**: store `PreviousSettingsJson` on every save that changes something.
+- **Undo for admins**: keep a short history of saves.
 - **Tests without a server**: `tests/editor-test.html` mocks `ApiClient`/`Dashboard`, loads the real JS with a `__TB_TEST__`
-  flag that exposes internals, and `tests/run-tests.ps1` runs it via headless Chrome `--dump-dom`. Parse the CSS through
+  flag that exposes internals, and `tests/run-tests.ps1` runs it via headless Chrome `--dump-dom` (redirect Chrome's stderr to a file: PowerShell 5 turns it into errors). Parse the CSS through
   `CSSStyleSheet.replaceSync` to catch rules the browser would silently drop.
 - **Releases**: `build-release.ps1` runs tests, builds, zips DLL + meta.json, and writes a repository `manifest.json`
   (checksum = MD5 of the zip). Write JSON with `UTF8Encoding($false)`, because PowerShell 5's `Set-Content` adds a BOM.
