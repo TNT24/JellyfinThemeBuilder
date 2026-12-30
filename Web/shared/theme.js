@@ -116,18 +116,20 @@ ${bare} > .cardText:last-child { padding-bottom: ${v.ProgressPosition === 'inset
 .layout-tv .itemDetailPage .mainDetailButtons .detailButton { margin: 0 0.35em 0 0 !important; }
 .layout-tv .itemDetailPage .mainDetailButtons .detailButton.show-focus:focus { transform: scale(1.06) !important; }\n`;
     // Posters have half an em around them there for the focus frame: start the rows that much earlier, so posters line up with headings.
-    css += `.layout-tv .itemsContainer.scrollSlider, .layout-tv .itemsContainer.vertical-wrap:not(.centered), .layout-tv #childrenContent { margin-left: -0.5em; }
+    css += `.layout-tv .itemsContainer.scrollSlider, .layout-tv .itemsContainer-tv.scrollX, .layout-tv .itemsContainer.vertical-wrap:not(.centered), .layout-tv #childrenContent > .itemsContainer.vertical-list { margin-left: -0.5em; }
 .layout-tv .card.show-focus:not(.show-animation) .cardBox > .cardText { margin-left: 0.5em; margin-right: 0.5em; }
-/* A collection's rows sit inside an area that has the page's margin already. */
-.itemDetailPage .collectionItems .verticalSection > .padded-left, .itemDetailPage .collectionItems .verticalSection > .sectionTitleContainer.padded-left { padding-left: 0 !important; }
-/* The player's top bar: a shade over the video, as on computers, not a solid block. */
-html.layout-tv .skinHeader.osdHeader { background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%) !important; box-shadow: none !important; border: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* A collection's rows and a channel's schedule sit inside an area that has the page's margin already. */
+.itemDetailPage .programGuideSection .padded-left, .itemDetailPage .collectionItems .verticalSection > .padded-left, .itemDetailPage .collectionItems .verticalSection > .sectionTitleContainer.padded-left { padding-left: 0 !important; }
+/* The player's top bar: a shade over the video, not a solid block. */
+html .skinHeader.osdHeader { background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%) !important; box-shadow: none !important; border: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* Episodes: three or four on a screen, not two. */
 .layout-tv .itemDetailPage .listItemImage-large-tv { width: 20vw !important; height: 11.25vw !important; }\n`;
     if (v.HideDetailPoster || v.DetailPosterSide === 'right') css += `${deskTv('.detailPageContent .detailPagePrimaryContent')} { padding-left: 0 !important; padding-right: 0 !important; }\n`;
     if (v.HideDetailPoster) {
-        // Without the poster, give its space back instead of leaving a gap.
-        css += `${textAreas} { padding-left: 3.3% !important; padding-right: 3.3% !important; }
+        // Without the poster, give its space back instead of leaving a gap. Phones: nor a tall one at the top of a page that has no
+        // picture to put there (a poster would reach up into it).
+        css += `.layout-mobile .itemDetailPage .itemBackdrop:not([style*="url"]) { height: 4.5em; }
+${textAreas} { padding-left: 3.3% !important; padding-right: 3.3% !important; }
 .layout-mobile .itemDetailPage .infoWrapper { padding-left: 0 !important; padding-right: 0 !important; }\n`;
     } else if (v.DetailPosterSide === 'right') {
         css += `${deskTv('.detailImageContainer .card')} { float: right !important; left: auto !important; }
@@ -340,6 +342,7 @@ ${tvBar('html.layout-tv.tb-tv-art', bg)}`;
     // No backdrop to show: no tall empty space either.
     css += `${bare} .itemBackdrop { height: ${card ? 34 : up + 22}vh; }
 ${bare} .detailLogo { top: ${card ? '6vh' : '4vh'}; }\n`;
+    if (card) css += `${bare} .detailPageWrapperContainer .detailRibbon { padding-left: 3.3% !important; padding-right: 3.3% !important; }\n`;
     return css;
 }
 
@@ -478,7 +481,8 @@ ${tvTab}-active ${name} { background-color: ${rgba(text, 0.2)}; }\n`;
 ${tvTab}.show-focus:focus ${name} { background-color: ${text}; }\n`;
     }
     if (v.HideNavIcons) css += `.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > .MuiButton-root:not(:first-child) .MuiButton-startIcon { display: none !important; }\n`;
-    if (v.BrightTitles) css += `.sectionTitle, .sectionTitleTextButton, .itemDetailPage .itemName, .itemDetailPage .parentName { color: ${pageText} !important; font-weight: 700 !important; }
+    if (v.BrightTitles) css += `.sectionTitle, .sectionTitleTextButton, .itemDetailPage .itemName, .itemDetailPage .parentName, .itemDetailPage .itemName a, .itemDetailPage .parentName a { color: ${pageText} !important; font-weight: 700 !important; }
+.itemDetailPage .listItemBodyText:not(.secondary):not(.listItem-overview) { color: ${pageText}; }
 .cardText-first { color: ${pageText}; }\n`;
     // Episode stills and part-watched titles rarely have their name in the picture, so these keep it when names are hidden or
     // only show on hover. (Part-watched ones only in home rows: in a library grid a few named posters look like a mistake.)
@@ -513,7 +517,7 @@ html:not(.layout-tv) .MuiButtonGroup-root:has([data-testid="PlayArrowIcon"], [da
     }
     // The banner's Play button on TVs has no colour of its own and looked switched off until the remote was on it.
     css += `html.layout-tv .seasonalPicksBannerContainer .seasonalPicksBannerPlayButton:not(:focus) { background-color: ${rgba(contrastText(bg), 0.15)} !important; color: ${contrastText(bg)} !important; box-shadow: inset 0 0 0 0.12em ${contrastText(bg)} !important; opacity: 1 !important; }\n`;
-    if (v.PlainLinks) css += `.itemDetailPage .itemDetailsGroup a, .itemDetailPage .itemExternalLinks a, .itemDetailPage .itemGenres a, .itemDetailPage .itemTags a, .itemDetailPage .overview-expand { color: ${rgba(pageText, 0.87)} !important; font-weight: 400 !important; }\n`;
+    if (v.PlainLinks) css += `.itemDetailPage .itemDetailsGroup a, .itemDetailPage .itemExternalLinks a, .itemDetailPage .itemGenres a, .itemDetailPage .itemTags a, .itemDetailPage #itemBirthLocation a, .itemDetailPage .overview-expand { color: ${rgba(pageText, 0.87)} !important; font-weight: 400 !important; }\n`;
     return css;
 }
 
