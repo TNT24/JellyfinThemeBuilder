@@ -200,9 +200,10 @@ ${cards.map(c => `${c} .cardPadder-backdrop`).join(', ')} { padding-bottom: ${ra
     // Top bar: logo and tabs centred. Newer layout: the logo + tabs group takes the free space between the menu
     // button and the icons and centres itself there, so it can never cover the search / cast / user buttons.
     // Classic (TV) header: centred tabs, and a centred title that lets clicks through to anything under it.
-    if (v.TopBarLayout === 'centered') {
-        css += `.MuiAppBar-root .MuiToolbar-root > .MuiStack-root { flex: 1 1 auto; min-width: 0; justify-content: center; }
-.MuiAppBar-root .MuiToolbar-root > .MuiStack-root ~ .MuiBox-root { flex-grow: 0 !important; }
+    // The floating capsule is for wide desktop windows (see barCss); TVs and small windows get this centred bar instead.
+    if (v.TopBarLayout === 'centered' || v.TopBarLayout === 'floating') {
+        css += `.MuiAppBar-root .MuiToolbar-root:first-child > .MuiStack-root { flex: 1 1 auto; min-width: 0; justify-content: center; }
+.MuiAppBar-root .MuiToolbar-root:first-child > .MuiStack-root ~ .MuiBox-root { flex-grow: 0 !important; }
 .skinHeader .headerTabs, .skinHeader .emby-tabs-slider { text-align: center !important; justify-content: center !important; }
 /* On wide TVs the tab strip is only 55% wide and sits on the left; centre the strip itself too. */
 .skinHeader .headerTabs { margin-left: auto !important; margin-right: auto !important; }
@@ -221,32 +222,165 @@ function cssStr(s) {
 }
 
 // Looks borrowed from streaming apps: the hero banner, how the top bar marks the current page, bright titles, plain links.
-function styleCss(v, bg) {
-    const pageText = contrastText(bg);
-    let css = '';
-    if (v.BannerStyle === 'hero') {
-        const page = 'html:not(.layout-tv) .itemDetailPage', desk = '.layout-desktop .itemDetailPage';
-        const details = '.layout-desktop body:has(.itemDetailPage:not(.hide))';
-        const centred = v.DetailAlign === 'center', fade = 'linear-gradient(to bottom, #000 50%, transparent 100%)';
-        css += `${page} .itemBackdrop { -webkit-mask-image: ${fade}; mask-image: ${fade}; }
+// The details page's banner in the streaming services' layouts. On desktop Jellyfin's own banner is only a gap that shows the shared,
+// fixed backdrop layer dimmed to 14%; these make that layer the banner: at the top of the page, scrolling with it, undimmed
+// except where the text sits.
+// The runtime marks <html> with what is showing (tb-details, tb-art, tb-mui, tb-tv; see watchPage): TV apps that run the desktop
+// layout can have browsers from before :has(), which kept the gap for the picture but dropped the picture.
+function bannerCss(v, bg, pageText) {
+    const page = 'html:not(.layout-tv) .itemDetailPage', desk = 'html.tb-js.layout-desktop .itemDetailPage', style = v.BannerStyle;
+    const details = 'html.tb-details.layout-desktop', bare = 'html.tb-details.layout-desktop:not(.tb-art) .itemDetailPage', dim = Number(v.BannerDim);
+    const centred = v.DetailAlign === 'center', card = style === 'card';
+    const fade = `linear-gradient(to bottom, #000 ${style === 'cinema' ? 60 : 50}%, transparent 100%)`, mask = m => `-webkit-mask-image: ${m}; mask-image: ${m};`;
+    const both = `${details} .backdropContainer, ${details} .backgroundContainer.withBackdrop`;
+    // Height of the picture, of the gap that makes room for it, how far the text reaches up into it, and where a title logo sits.
+    const [high, gap, up, logo] = { hero: [74, 70, 28, 23], cinema: [100, 88, 34, 35], split: [74, 64, 28, 17], card: [66, 66, 0, 0] }[style];
+    const side = to => `linear-gradient(to right, ${rgba(bg, 0.9)} 0%, ${rgba(bg, 0)} ${to}%)`, low = (a, to) => `linear-gradient(to top, ${rgba(bg, a)} 0%, ${rgba(bg, 0)} ${to}%)`;
+    let css = `${page} .itemBackdrop { ${mask(fade)} }
 ${page} .detailRibbon { background: none !important; }
 ${page}.noBackdropTransparency .detailPageWrapperContainer { background: none !important; }
-/* On desktop the banner is a gap that shows the shared, fixed backdrop layer, dimmed to 14%. Make that layer the banner: at the
-   top of the page, scrolling with it, undimmed except where the text sits. */
-${details} .backdropContainer { position: absolute !important; height: 74vh !important; -webkit-mask-image: ${fade}; mask-image: ${fade}; }
-${details} .backgroundContainer.withBackdrop { position: absolute !important; height: 74vh !important; opacity: 1 !important; -webkit-mask-image: ${fade}; mask-image: ${fade}; background: linear-gradient(to bottom, ${rgba(bg, 0.65)} 0%, ${rgba(bg, 0)} 20%), ${centred ? `linear-gradient(to top, ${rgba(bg, 0.9)} 0%, ${rgba(bg, 0)} 75%)` : `linear-gradient(to right, ${rgba(bg, 0.9)} 0%, ${rgba(bg, 0)} 70%)`} !important; }
-${desk} .itemBackdrop { height: 70vh; }
-${desk} .detailPageWrapperContainer { position: relative; margin-top: -28vh; }
+${both} { position: absolute !important; height: ${high}vh !important; }
+${details} .backgroundContainer.withBackdrop { opacity: 1 !important; background: ${card ? '' : `linear-gradient(to bottom, ${rgba(bg, 0.65)} 0%, ${rgba(bg, 0)} 20%), `}${centred ? low(0.9, 75) : style === 'split' ? 'none' : `${low(card ? 0.75 : 0.4, 60)}, ${side(70)}`} !important; }
+${desk} .itemBackdrop { height: ${gap}vh; }
+${desk} .detailPageWrapperContainer { position: relative; margin-top: -${up}vh; }
 ${desk} .detailRibbon { flex-direction: column; align-items: ${centred ? 'center' : 'flex-start'}; height: auto; margin-top: 0; }
 ${desk} .infoWrapper { flex: 0 0 auto; }
 ${desk} .mainDetailButtons { margin: 0.6em 0 0 ${centred ? '0' : '-0.15em'}; }
-${desk} .overview { max-width: 62em; }
+${desk} .overview { max-width: 56em; font-size: 1.1em; line-height: 1.5; color: ${rgba(pageText, 0.87)}; }
 /* The title's logo sits right above the details, in place of a plain title. */
-${desk} .detailLogo { top: 23vh; height: 17vh; ${centred ? 'background-position: center bottom;' : 'left: 3.3% !important; right: auto !important; background-position: left bottom;'} }
-${desk} .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer > .itemName:only-child { font-size: 0; margin: 0; }
-/* No backdrop to show: no tall empty space either. */
-.layout-desktop body:has(.backgroundContainer:not(.withBackdrop)) .itemDetailPage .itemBackdrop { height: 50vh; }
-.layout-desktop body:has(.backgroundContainer:not(.withBackdrop)) .itemDetailPage .detailLogo { top: 4vh; }\n`;
+${desk} .detailLogo { top: ${logo}vh; height: 17vh; ${centred ? 'background-position: center bottom;' : 'left: 3.3% !important; right: auto !important; background-position: left bottom;'} }
+/* Jellyfin drops the logo from smaller windows. */
+${desk} .detailLogo:not(.hide) { display: block !important; }
+${desk} .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer > .itemName:only-child { font-size: 0; margin: 0; }\n`;
+    if (style === 'split') {
+        // Older browsers know one mask at a time: they get the side fade, and the lower edge blends in through the overlay.
+        const left = 'linear-gradient(to right, transparent 0%, #000 45%)';
+        css += `${both} { left: 30% !important; width: auto !important; right: 0 !important; }
+html.tb-docked.tb-details.layout-desktop .backdropContainer, html.tb-docked.tb-details.layout-desktop .backgroundContainer.withBackdrop { right: 440px !important; }
+${details} .backdropContainer { -webkit-mask-image: ${left}, ${fade}; mask-image: ${left}, ${fade}; -webkit-mask-composite: source-in; mask-composite: intersect; }
+${desk} .infoWrapper, ${desk} .overview { max-width: 44em; }\n`;
+    } else if (card) {
+        css += `${both} { top: 60px !important; left: 3.3% !important; right: 3.3% !important; width: auto !important; border-radius: 1em; overflow: hidden; }
+html.tb-docked.tb-details.layout-desktop .backdropContainer, html.tb-docked.tb-details.layout-desktop .backgroundContainer.withBackdrop { right: calc(440px + 2.5%) !important; }
+${details} .backgroundContainer.withBackdrop { box-shadow: inset 0 0 0 1px ${rgba(pageText, 0.22)}; }
+/* The title and buttons stand on the card's lower edge, however tall they are; the rest starts below the card. */
+${desk} .detailPageWrapperContainer .detailRibbon { position: absolute; left: 0; right: 0; bottom: 100%; padding: 0 6% 1.6em !important; }
+${desk} .detailPagePrimaryContainer { position: static; }
+${desk} .detailPagePrimaryContent { padding-top: 1.8em; }
+${desk} .detailLogo { top: calc(${high - 17}vh - 9.5em); ${centred ? '' : 'left: 6% !important;'} }\n`;
+    } else css += `${both} { ${mask(fade)} }\n`;
+    // TVs: masks and filters make their graphics chips redraw the whole picture while scrolling. Plain gradients on top look the same.
+    const tv = 'html.tb-tv.tb-details.layout-desktop', layers = [];
+    if (dim > 0) layers.push(`linear-gradient(${rgba('#000000', dim)}, ${rgba('#000000', dim)})`);
+    if (!card) layers.push(low(1, 45), `linear-gradient(to bottom, ${rgba(bg, 0.65)} 0%, ${rgba(bg, 0)} 20%)`);
+    if (card) layers.push(low(0.75, 60));
+    if (!centred) layers.push(style === 'split' ? `linear-gradient(to right, ${bg} 0%, ${rgba(bg, 0)} 45%)` : side(70));
+    css += `${tv} .backdropContainer, ${tv} .backgroundContainer.withBackdrop { -webkit-mask-image: none; mask-image: none; }
+${tv} .backgroundContainer.withBackdrop { background: ${layers.join(', ')} !important; }
+html.tb-tv .itemDetailPage .itemBackdrop { -webkit-mask-image: none; mask-image: none; }
+html.tb-tv.layout-desktop .itemDetailPage .itemBackdrop::after { content: none !important; }\n`;
+    // No backdrop to show: no tall empty space either.
+    css += `${bare} .itemBackdrop { height: ${card ? 34 : up + 22}vh; }
+${bare} .detailLogo { top: ${card ? '6vh' : '4vh'}; }\n`;
+    return css;
+}
+
+// The Seasonal Picks Banner plugin's banner on Home, in the same layouts. Its own edge-to-edge mode is left alone.
+function homeBannerCss(v, bg) {
+    const home = 'html.tb-js.layout-desktop .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded', banner = `${home} .seasonalPicksBannerContainer`;
+    const style = v.HomeBannerStyle, card = style === 'card', high = { full: 72, tall: 92, split: 66, card: 70 }[style];
+    const slide = `${banner} .seasonalPicksBannerItemBanner`, shade = (a, to) => `linear-gradient(to right, ${rgba(bg, a)} 0%, ${rgba(bg, 0)} ${to}%)`;
+    let css = `${banner} .splide__track, ${slide} { height: ${high}vh !important; }
+${banner} .sectionTitle-cards { display: none !important; }
+${slide} .seasonalPicksBannerContent { padding: ${card ? '3em 3.5%' : style === 'split' ? '5em 3.3% 4em' : '5em 3.3% 8.5em'} !important; background: ${style === 'split' ? 'none' : `${shade(0.85, 60)}, linear-gradient(to top, ${rgba(bg, card ? 0.6 : 0)} 0%, ${rgba(bg, 0)} 50%)`} !important; }
+${slide} .seasonalPicksBannerContent > :first-child { margin-top: auto !important; }
+${slide} .seasonalPicksBannerButtons { margin-top: 1.2em !important; }
+${slide} .seasonalPicksBannerItemLogo { max-width: 34vw !important; max-width: min(34vw, 30em) !important; max-height: 32% !important; object-fit: contain; object-position: left bottom; }
+${slide} .seasonalPicksBannerItemOverview { font-size: 1.1em; }\n`;
+    if (card) {
+        css += `${banner} .splide__track { border-radius: 1em; box-shadow: 0 0 0 1px ${rgba(contrastText(bg), 0.22)}, 0 1em 3em rgba(0,0,0,0.5); }\n`;
+    } else {
+        const fade = 'linear-gradient(to bottom, #000 72%, transparent 100%)', left = 'linear-gradient(to right, transparent 0%, #000 40%)';
+        // The newer clients' top bar is part of the page's flow; reach up behind it. Usually 48px, more with large text: the runtime
+        // measures it. TVs never get the side rail, so there the bar is always on top.
+        const bar = 'calc(-1 * var(--tb-bar, 48px))';
+        css += `${home} { margin-top: 0 !important; }
+.homeSectionsContainer.seasonalPicksBannerAdded > .verticalSection.seasonalPicksBannerContainer { overflow: hidden; }
+${banner}.seasonalPicksBannerContainer { padding-left: 0 !important; padding-right: 0 !important; margin-top: 0 !important; margin-bottom: 0.5em !important; }
+${banner} .splide__track { border-radius: 0 !important; }
+${style === 'split' ? '' : `${slide} .seasonalPicksBannerBackdrop { -webkit-mask-image: ${fade}; mask-image: ${fade}; }\n`}${banner} .seasonalPicksBannerScrollButtonsContainer { right: 2.5%; top: 45%; }
+html.tb-mui.layout-desktop body .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded { margin-top: ${v.TopBarLayout === 'side' ? '0' : bar} !important; }\n`;
+        if (v.TopBarLayout === 'side') css += `html.tb-tv.tb-mui.layout-desktop body .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded { margin-top: ${bar} !important; }\n`;
+        if (style === 'split') css += `${slide} .seasonalPicksBannerBackdrop { left: 32% !important; -webkit-mask-image: ${left}, ${fade}; mask-image: ${left}, ${fade}; -webkit-mask-composite: source-in; mask-composite: intersect; }
+${slide} .seasonalPicksBannerContent > * { max-width: 40%; }\n`;
+        // TVs: gradients instead of masks, as on the details page.
+        const low = `linear-gradient(to top, ${bg} 0%, ${rgba(bg, 0)} 32%)`;
+        css += `html.tb-tv${slide.slice(4)} .seasonalPicksBannerBackdrop { -webkit-mask-image: none; mask-image: none; }
+html.tb-tv${slide.slice(4)} .seasonalPicksBannerContent { background: ${low}, ${style === 'split' ? `linear-gradient(to right, ${bg} 32%, ${rgba(bg, 0)} 62%)` : shade(0.85, 60)} !important; }\n`;
+    }
+    return css;
+}
+
+// Top bars that aren't bars. Newer clients on a desktop-sized window only, and only with the library links in them: not the
+// dashboard, the login page or the player. Everything else keeps the ordinary bar, and so do TVs: these need a mouse to be at their best.
+function barCss(v) {
+    const links = ':has(.MuiStack-root > .MuiButton-root + .MuiButton-root)', body = '.layout-desktop:not(.tb-tv) body:not(.dashboardDocument)';
+    const bar = `${body} .MuiAppBar-root${links}`, main = `${bar} > .MuiToolbar-root:first-child`, stack = `${main} > .MuiStack-root`;
+    const railed = `${body}:has(.MuiAppBar-root .MuiStack-root > .MuiButton-root + .MuiButton-root)`;   // no :has() inside :has()
+    const text = contrastText(v.HeaderColor), glass = `background-color: ${rgba(v.HeaderColor, v.HeaderOpacity)}; -webkit-backdrop-filter: blur(${v.HeaderBlur}px); backdrop-filter: blur(${v.HeaderBlur}px);`;
+    const clear = 'background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important;';
+    if (v.TopBarLayout === 'floating') {
+        return `@media (min-width: 1200px) {
+html${bar} { ${clear} pointer-events: none; }
+${bar} > * > * { pointer-events: auto; }
+${stack} { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); padding: 0 6px; border-radius: 10em; box-shadow: inset 0 0 0 1px ${rgba(text, 0.12)}, 0 6px 24px rgba(0,0,0,0.35); ${glass} }
+${stack} > .MuiButton-root { min-height: 32px; height: 32px; margin-top: 4px; margin-bottom: 4px; padding: 0 1.1em; border-radius: 10em; }
+${main} > .MuiBox-root { flex-grow: 0; }
+${main} > .MuiBox-root:nth-last-child(2) { margin-left: auto; margin-right: 0.5em; border-radius: 10em; ${glass} }
+${bar} > .MuiToolbar-root:nth-child(2) { margin-top: 8px; ${glass} }
+}\n`;
+    }
+    // The rail: icons only, opening to show the names while the mouse (or keyboard focus) is in it.
+    const open = s => `${bar}:hover${s}, ${bar}:focus-within${s}`, item = `${stack} > .MuiButton-root`;
+    return `@media (min-width: 900px) {
+html${bar} { top: 0 !important; bottom: 0; left: 0 !important; right: auto !important; width: 76px !important; height: 100vh; overflow: hidden; border-radius: 0; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; background: linear-gradient(to right, ${rgba(v.HeaderColor, 0.92)}, ${rgba(v.HeaderColor, 0.55)}) !important; transition: width 0.2s ease; }
+html${bar}:hover, html${bar}:focus-within { width: 240px !important; background: ${rgba(v.HeaderColor, 0.97)} !important; }
+${main} { flex-direction: column; flex-wrap: nowrap; align-items: stretch; height: 100%; padding: 18px 0 !important; }
+${stack} { flex-direction: column; margin: 0 0 auto; }
+${item} { justify-content: flex-start; width: 240px; height: 48px; min-height: 48px; margin: 2px 0 !important; padding: 0 0 0 26px !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; white-space: nowrap; font-size: 1em; }
+${item}:first-child { padding-left: 22px !important; margin-bottom: 26px !important; }
+${item} .MuiButton-startIcon { display: inline-flex !important; margin: 0 26px 0 0; }
+${item} .MuiButton-startIcon > .MuiSvgIcon-root { font-size: 24px; }
+${item}:hover .MuiSvgIcon-root { transform: scale(1.15); }
+${main} > .MuiBox-root { display: flex; flex-direction: column; align-items: flex-start; flex-grow: 0; padding-left: 15px; }
+${railed} main { margin-left: 76px; width: calc(100% - 76px) !important; }
+/* The bar's spacer follows the bar's height; only a library's toolbar still needs room. */
+${railed} .MuiAppBar-root ~ div[aria-hidden="true"] { height: 0 !important; }
+${railed}:has(.MuiAppBar-root > .MuiToolbar-root:nth-child(2)) .MuiAppBar-root ~ div[aria-hidden="true"] { height: 48px !important; }
+${railed} .homePage .homeSectionsContainer { margin-top: 0 !important; padding-top: ${v.HomeBannerStyle === 'default' || v.HomeBannerStyle === 'card' ? '1.5em' : '0'} !important; }
+/* A library's own toolbar lives in the bar as well: put it back across the top. */
+${bar} > .MuiToolbar-root:nth-child(2) { position: fixed; top: 0; left: 76px; right: 0; background-color: ${rgba(v.HeaderColor, 0.95)}; }
+html.tb-docked body .MuiAppBar-root${links} > .MuiToolbar-root:nth-child(2) { right: 440px; }
+}\n`;
+}
+
+function styleCss(v, bg) {
+    const pageText = contrastText(bg);
+    let css = '';
+    if (v.BannerStyle !== 'default') css += bannerCss(v, bg, pageText);
+    if (v.HomeBannerStyle !== 'default') css += homeBannerCss(v, bg);
+    if (v.TopBarLayout === 'floating' || v.TopBarLayout === 'side') css += barCss(v);
+    if (v.LibraryTiles === 'chips') {
+        ['CollectionFolder', 'UserView'].forEach(type => {
+            const tile = `html:not(.layout-tv) .homeSectionsContainer .card[data-type="${type}"]`;
+            css += `${tile} { width: auto !important; min-width: 0 !important; }
+${tile} .cardBox { display: block !important; margin: 0 0.6em 0 0 !important; transform: none !important; }
+${tile} .cardBox::after, ${tile} .cardScalable, ${tile} .cardText:not(.cardText-first), ${tile} .cardFooter .btnCardOptions { display: none !important; }
+${tile} .cardFooter { display: block !important; position: static !important; opacity: 1 !important; padding: 0 !important; background: none !important; }
+${tile} .cardText-first { display: block !important; opacity: 1 !important; padding: 0 !important; margin: 0 !important; text-shadow: none !important; }
+${tile} .cardText-first > * { display: block; margin: 0 !important; padding: 0.55em 1.3em !important; border: 1px solid ${rgba(pageText, 0.35)}; border-radius: 10em; color: ${pageText} !important; font-weight: 600; transition: background-color 0.15s, color 0.15s; pointer-events: auto; }
+${tile} .cardText-first > *:hover, ${tile} .cardText-first > *:focus, ${tile}:focus .cardText-first > * { background-color: ${pageText}; color: ${contrastText(pageText)} !important; }\n`;
+        });
     }
     if (v.NavStyle !== 'accent') {
         const text = contrastText(v.HeaderColor), nav = '.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > .MuiButton-root:not(:first-child)';
@@ -254,12 +388,41 @@ ${desk} .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer > .i
         css += `${nav}, ${tab} { color: ${rgba(text, 0.72)} !important; }
 ${nav}:hover, ${tab}:hover { color: ${text} !important; background-color: transparent !important; }
 ${now} { color: ${text} !important; font-weight: 700 !important; box-shadow: ${v.NavStyle === 'underline' ? `inset 0 -2px 0 ${text}` : 'none'} !important; }\n`;
+        if (v.NavStyle === 'solid') css += `${now} { background-color: ${text} !important; color: ${contrastText(text)} !important; border-radius: 10em !important; }\n`;
         if (v.NavStyle === 'pill') css += `${now} { background-color: ${rgba(text, 0.2)} !important; border-radius: 10em !important; }\n`;
         if (v.NavStyle === 'underline') css += `${now} { border-radius: 0 !important; }\n`;
+        // TV layout: a solid tab is how you see where the remote is, so the selected one is only tinted until it has focus.
+        if (v.NavStyle === 'solid') css += `.layout-tv .headerTabs .emby-tab-button-active:not(:focus) { background-color: ${rgba(text, 0.18)} !important; color: ${text} !important; }\n`;
+        css += `html.layout-tv .headerTabs .emby-tab-button.show-focus:focus { background-color: ${text} !important; color: ${contrastText(text)} !important; border-radius: 10em !important; box-shadow: none !important; }\n`;
     }
     if (v.HideNavIcons) css += `.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > .MuiButton-root:not(:first-child) .MuiButton-startIcon { display: none !important; }\n`;
     if (v.BrightTitles) css += `.sectionTitle, .sectionTitleTextButton, .itemDetailPage .itemName, .itemDetailPage .parentName { color: ${pageText} !important; font-weight: 700 !important; }
 .cardText-first { color: ${pageText}; }\n`;
+    // Episode stills and part-watched titles rarely have their name in the picture, so these keep it when names are hidden or
+    // only show on hover. (Part-watched ones only in home rows: in a library grid a few named posters look like a mistake.)
+    if (v.KeepEpisodeNames && (v.HideCardTitles || v.CardTitlePosition === 'overlayHover')) {
+        ['.card[data-type="Episode"]', '.homeSectionsContainer .card.overflowBackdropCard[data-positionticks]:not([data-positionticks="0"])'].forEach(card => {
+            css += v.HideCardTitles
+                ? `${card} .cardBox > .cardText { display: block !important; }\n${card} .cardFooter { display: block !important; }\n`
+                : `html ${card} > .cardBox-bottompadded::after, html ${card} > .cardBox-bottompadded > .cardText, html ${card} .cardFooter { opacity: 1 !important; }\n`;
+        });
+    }
+    // TV apps that run the desktop layout draw the remote's focus as a Jellyfin blue outline; follow the theme instead.
+    const ring = v.EnableHoverGlow && !v.LinkGlowToAccent ? v.GlowColor : readableOn(v.AccentColor, bg);
+    css += `html.tb-tv:not(.layout-tv) :focus { outline-color: ${ring} !important; }
+html.tb-tv:not(.layout-tv) .card:focus .cardBox { outline-color: ${ring}; border-radius: ${v.BorderRadius}em; }\n`;
+    if (v.HideUnwatchedCount) css += `.cardIndicators .countIndicator, .listItemIndicators .countIndicator { display: none !important; }\n`;
+    if (v.DescriptionFirst) css += `html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection { display: flex; flex-direction: column; }
+html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > * { order: 3; min-width: 0; }
+html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > .detailSectionContent { order: 0; }
+html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > .trackSelections { order: 1; }
+html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > .itemDetailsGroup { order: 2; }\n`;
+    // The other Play buttons go with a solid Play button that has its own colour: the home banners' and a library's Play All.
+    if (v.FilledPlayButton && !v.LinkPlayToAccent) {
+        const c = v.PlayButtonColor, text = contrastText(c);
+        css += `html:not(.layout-tv) .editorsChoiceContainer .button-submit, html:not(.layout-tv) .seasonalPicksBannerContainer .button-submit { background-color: ${c} !important; color: ${text} !important; }
+html:not(.layout-tv) .MuiButtonGroup-root:has([data-testid="PlayArrowIcon"], [data-testid="ShuffleIcon"]) > .MuiButton-containedPrimary { background-color: ${c} !important; color: ${text} !important; border-color: ${rgba(text, 0.2)} !important; }\n`;
+    }
     if (v.PlainLinks) css += `.itemDetailPage .itemDetailsGroup a, .itemDetailPage .itemExternalLinks a, .itemDetailPage .itemGenres a, .itemDetailPage .itemTags a, .itemDetailPage .overview-expand { color: ${rgba(pageText, 0.87)} !important; font-weight: 400 !important; }\n`;
     return css;
 }
@@ -431,8 +594,8 @@ html .emby-checkbox:focus:not(:checked) + span + .checkboxOutline { border-color
     // Played items (they show the tick badge) get darker so unwatched ones stand out.
     // TVs older than Chrome 105 have no :has(), so there the tick badge casts a shadow over the whole poster instead
     // (.cardScalable clips it to the poster, inside the TV focus frame). Same darkness as the filter.
-    if (Number(v.WatchedDim) > 0) css += `html:not(.layout-tv) .card:has(.playedIndicator) :is(.cardImageContainer, .cardImage) { filter: brightness(${(1 - Number(v.WatchedDim)).toFixed(2)}); }
-.layout-tv .cardIndicators .playedIndicator { box-shadow: 0 0 0 100em rgba(0,0,0,${Number(v.WatchedDim).toFixed(2)}) !important; }\n`;
+    if (Number(v.WatchedDim) > 0) css += `html:not(.layout-tv):not(.tb-tv) .card:has(.playedIndicator) :is(.cardImageContainer, .cardImage) { filter: brightness(${(1 - Number(v.WatchedDim)).toFixed(2)}); }
+.layout-tv .cardIndicators .playedIndicator, .tb-tv .cardIndicators .playedIndicator { box-shadow: 0 0 0 100em rgba(0,0,0,${Number(v.WatchedDim).toFixed(2)}) !important; }\n`;
     // The border is drawn *inside* the poster edge (an overlay on top of the image), so neither
     // neighbouring cards nor the row's scroll container can clip its left/right sides.
     if (v.EnableHoverGlow) css += `@media (hover: hover) and (pointer: fine) {
@@ -480,6 +643,9 @@ html .emby-checkbox:focus:not(:checked) + span + .checkboxOutline { border-color
     if (Number(v.TextScale) !== 100) {
         const ts = (base) => (base * Number(v.TextScale) / 100).toFixed(2);
         css += `html { font-size: ${ts(93)}% !important; }\nhtml.layout-tv { font-size: ${ts(125)}% !important; }\nhtml.layout-mobile { font-size: ${ts(90)}% !important; }\n`;
+        // TV apps in the desktop layout: Jellyfin sizes text by the screen there (20px, or 27px at 1080p).
+        const tvText = (px) => `html.tb-tv.layout-desktop { font-size: ${(px * Number(v.TextScale) / 100).toFixed(2)}px !important; }`;
+        css += `@media (min-height: 720px) { ${tvText(20)} }\n@media (min-height: 1000px) { ${tvText(27)} }\n`;
     }
     if (v.EnableSlimScrollbars) css += `@media (pointer: fine) { ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: ${accent}; border-radius: 8px; } }\n`;
 
@@ -546,6 +712,9 @@ ${on('', '::after')} { content: attr(title); margin-left: 0.35em; font-size: 1.1
 ${on('.show-focus:not(:focus)')} { color: ${line} !important; }
 ${on('.show-focus:focus')} { color: ${text} !important; }
 html:not(.layout-tv) ${on(':hover')} { opacity: 0.85; }
+/* Phones: its own full-width line, like the services' phone apps; next to six round buttons it ran off the screen. */
+.layout-mobile .itemDetailPage .mainDetailButtons { flex-wrap: wrap; justify-content: center; }
+.layout-mobile ${on('')} { width: 100%; justify-content: center; margin: 0 0 0.7em !important; padding: 0.7em 1em !important; }
 html:not(.layout-tv) .itemDetailPage .mainDetailButtons .detailButton:not(.btnPlay) { background-color: ${rgba(contrastText(bg), 0.14)}; margin: 0 0.25em !important; }\n`;
     }
     hide(v.HideTrailerBtn, '.itemDetailPage .btnPlayTrailer');
@@ -625,8 +794,8 @@ html:not(.layout-tv) .itemDetailPage .mainDetailButtons .detailButton:not(.btnPl
     // Transparent until scrolled: editor.js sets html.tb-scrolled. TV layout is left alone (no mouse,
     // and TV apps don't run editor.js, so it would never turn solid). Only while editor.js runs (html.tb-js):
     // the theme also arrives through Custom CSS, and without the script the bar stayed clear on every scroll.
-    if (v.HeaderTransparentTop) css += `html.tb-js:not(.tb-scrolled):not(.layout-tv) :is(.skinHeader, .MuiAppBar-root) { background-color: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; }
-:is(.skinHeader, .MuiAppBar-root) { transition: background-color 0.25s ease, backdrop-filter 0.25s ease; }\n`;
+    if (v.HeaderTransparentTop) css += `html.tb-js:not(.tb-scrolled):not(.layout-tv) .skinHeader, html.tb-js:not(.tb-scrolled):not(.layout-tv) .MuiAppBar-root { background-color: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; }
+.skinHeader, .MuiAppBar-root { transition: background-color 0.25s ease, backdrop-filter 0.25s ease; }\n`;
 
     // Home screen rows. Rows are only numbered (section0, section1…), so the library row is found by content.
     if (Number(v.HomeTitleScale) !== 100) css += `.homeSectionsContainer .sectionTitleContainer, .homeSectionsContainer .verticalSection > .sectionTitle { zoom: ${Number(v.HomeTitleScale) / 100}; }\n`;
@@ -716,7 +885,9 @@ function brand(accent, extra) {
 function service(play, extra) {
     return Object.assign({
         BannerStyle: 'hero', HideDetailPoster: true, RibbonOpacity: '0', FilledPlayButton: true, LinkPlayToAccent: false, PlayButtonColor: play,
-        AccentDetailButtons: false, AccentProfileIcon: false, HideNavIcons: true, BrightTitles: true, PlainLinks: true
+        AccentDetailButtons: false, AccentProfileIcon: false, HideNavIcons: true, BrightTitles: true, PlainLinks: true,
+        DescriptionFirst: true, HideTagline: true, HideTags: true, HideExternalLinks: true,
+        KeepEpisodeNames: true, HideUnwatchedCount: true, LinkWatchedToAccent: false, WatchedIndicatorColor: '#22252b'
     }, extra);
 }
 
@@ -749,10 +920,10 @@ const PRESETS = {
     // Modelled on the services' own apps: page and menu colours, type, corner sizes, focus frames, the white Play button,
     // and where they do and don't use their brand colour (mostly progress bars and badges, not text and links).
     'Netflix Red': brand('#e50914', service('#ffffff', {
-        BackgroundColor: '#141414', SurfaceColor: '#181818', CustomFontFamily: 'Inter',
-        HeaderColor: '#141414', HeaderOpacity: '1', HeaderBlur: '0', HeaderTransparentTop: true, NavStyle: 'plain',
-        HideRowSeeAll: true, HomeRowSpacing: '0.5',
-        BorderRadius: '0.2', GridSpacing: '0.2', EnableHoverZoom: true, EnableHoverGlow: false, EnableCardShadow: false,
+        BackgroundColor: '#101010', SurfaceColor: '#181818', CustomFontFamily: 'Inter',
+        HeaderColor: '#101010', HeaderOpacity: '0.95', HeaderBlur: '10', HeaderTransparentTop: true, TopBarLayout: 'centered', NavStyle: 'solid',
+        HideRowSeeAll: true, HomeRowSpacing: '0.75', BannerStyle: 'card', HomeBannerStyle: 'card', LibraryTiles: 'chips',
+        PosterSize: 'large', BorderRadius: '0.6', GridSpacing: '0.4', EnableHoverZoom: true, EnableHoverGlow: false, EnableCardShadow: false,
         CardBorderWidth: '0', CardTitlePosition: 'overlayHover', CardButtonBgOpacity: '0.5',
         ProgressBarHeight: '0.2', ProgressTrackerRadius: '0',
         DetailTitleScale: '130', PlayButtonShape: 'wide', SubtitleStyle: 'outline'
@@ -760,7 +931,7 @@ const PRESETS = {
     'Disney+': brand('#0063e5', service('#f9f9f9', {
         BackgroundColor: '#1a1d29', SurfaceColor: '#131520', CustomFontFamily: 'Nunito Sans',
         BgGradient: 'radial', BgGradientPosition: 'top', BgGradientColor1: '#30343e', BgGradientColor2: '#1a1d29', BgGradientStrength: '1',
-        HeaderColor: '#090b13', HeaderOpacity: '1', HeaderBlur: '0', HeaderTransparentTop: true, NavStyle: 'underline',
+        HeaderColor: '#090b13', HeaderOpacity: '1', HeaderBlur: '0', HeaderTransparentTop: true, TopBarLayout: 'side', NavStyle: 'plain', HideNavIcons: false, HomeBannerStyle: 'full',
         HomeRowSpacing: '0.5',
         PosterSize: 'large', BorderRadius: '0.6', GridSpacing: '0.6', EnableHoverZoom: true, EnableCardShadow: true,
         CardBorderWidth: '3', CardBorderColor: '#f9f9f9', CardBorderOpacity: '0.1',
@@ -771,17 +942,17 @@ const PRESETS = {
     })),
     'Apple TV+': brand('#f5f5f7', service('#ffffff', {
         EnableOledBlack: true, SurfaceColor: '#1c1c1e', CustomFontFamily: 'Inter', GlassMenus: true, GlassOpacity: '0.6',
-        HeaderColor: '#1c1c1e', HeaderOpacity: '0.7', HeaderBlur: '30', HeaderTransparentTop: true, TopBarLayout: 'centered', NavStyle: 'pill',
+        HeaderColor: '#1c1c1e', HeaderOpacity: '0.55', HeaderBlur: '30', HeaderTransparentTop: true, TopBarLayout: 'floating', BannerStyle: 'cinema', HomeBannerStyle: 'tall', NavStyle: 'pill',
         HomeRowSpacing: '1',
-        PosterSize: 'large', BorderRadius: '0.8', GridSpacing: '0.7', EnableCardShadow: true, EnableHoverZoom: true,
+        PosterSize: 'xlarge', BorderRadius: '0.8', GridSpacing: '0.7', EnableCardShadow: true, EnableHoverZoom: true,
         CardBorderWidth: '1', CardBorderColor: '#ffffff', CardBorderOpacity: '0.1', EnableHoverGlow: false,
         CardTitleAlign: 'left', CardButtonBgOpacity: '0.35',
         ProgressBarHeight: '0.22', ProgressTrackerRadius: '1', ProgressPosition: 'inset',
-        DetailTitleScale: '120', DetailAlign: 'center', PlayButtonShape: 'pill', SubtitleStyle: 'outline'
+        DetailTitleScale: '120', PlayButtonShape: 'pill', SubtitleStyle: 'outline'
     })),
     'Prime Video': brand('#1a98ff', service('#ffffff', {
         BackgroundColor: '#00050d', SurfaceColor: '#191e25', CustomFontFamily: 'Open Sans',
-        HeaderColor: '#00050d', HeaderOpacity: '0.95', HeaderBlur: '10', HeaderTransparentTop: true, NavStyle: 'pill',
+        HeaderColor: '#00050d', HeaderOpacity: '0.95', HeaderBlur: '10', HeaderTransparentTop: true, NavStyle: 'pill', BannerStyle: 'split', HomeBannerStyle: 'split',
         HomeRowSpacing: '0.5',
         BorderRadius: '0.5', GridSpacing: '0.4', EnableHoverZoom: true, EnableCardShadow: true, CardBorderWidth: '0',
         EnableHoverGlow: true, GlowSize: '0', LinkGlowToAccent: false, GlowColor: '#ffffff',
@@ -792,7 +963,7 @@ const PRESETS = {
     'HBO Max': brand('#9b6cff', service('#ffffff', {
         EnableOledBlack: true, SurfaceColor: '#16121f', CustomFontFamily: 'Figtree',
         BgGradient: 'radial', BgGradientPosition: 'top', BgGradientColor1: '#2b1256', BgGradientColor2: '#000000', BgGradientStrength: '0.75',
-        HeaderColor: '#000000', HeaderOpacity: '0.9', HeaderBlur: '10', HeaderTransparentTop: true, TopBarLayout: 'centered', NavStyle: 'plain',
+        HeaderColor: '#000000', HeaderOpacity: '0.9', HeaderBlur: '10', HeaderTransparentTop: true, TopBarLayout: 'centered', NavStyle: 'plain', HomeBannerStyle: 'tall',
         HomeRowSpacing: '0.75',
         PosterSize: 'large', BorderRadius: '0.3', GridSpacing: '0.5', EnableHoverZoom: false, EnableCardShadow: false, CardBorderWidth: '0',
         EnableHoverGlow: true, GlowSize: '0', LinkGlowToAccent: false, GlowColor: '#ffffff',
@@ -803,7 +974,7 @@ const PRESETS = {
     'Hulu': brand('#1ce783', service('#ffffff', {
         BackgroundColor: '#0b0c0f', SurfaceColor: '#1a1d24', CustomFontFamily: 'Figtree',
         BgGradient: 'linear', BgGradientAngle: '180', BgGradientColor1: '#1f2a33', BgGradientColor2: '#0b0c0f', BgGradientStrength: '0.8',
-        HeaderColor: '#0b0c0f', HeaderOpacity: '0.95', HeaderBlur: '10', HeaderTransparentTop: true, NavStyle: 'underline',
+        HeaderColor: '#0b0c0f', HeaderOpacity: '0.95', HeaderBlur: '10', HeaderTransparentTop: true, NavStyle: 'underline', HomeBannerStyle: 'full',
         HomeRowSpacing: '0.75',
         BorderRadius: '0.3', GridSpacing: '0.5', EnableHoverZoom: true, EnableHoverGlow: false, EnableCardShadow: true, CardBorderWidth: '0',
         CardTitleAlign: 'left', CardButtonBgOpacity: '0.5',
@@ -833,7 +1004,7 @@ const PRESETS = {
         EnableHoverGlow: true, GlowSize: '18', CardButtonGlow: true,
         CardTitleBold: true, CardTitlePosition: 'overlay', CardButtonPlayedColor: '#a970ff',
         ProgressTrackerColor: '#a970ff', ProgressBarHeight: '0.3', ProgressTrackerRadius: '1',
-        BannerStyle: 'hero', HideDetailPoster: true, RibbonOpacity: '0', BrightTitles: true, NavStyle: 'pill',
+        BannerStyle: 'hero', HideDetailPoster: true, RibbonOpacity: '0', BrightTitles: true, NavStyle: 'pill', TopBarLayout: 'floating', HomeBannerStyle: 'full',
         FilledPlayButton: true, PlayButtonShape: 'pill', AccentPlayerButtons: true
     }
 };

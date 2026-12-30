@@ -160,7 +160,7 @@
         else if (f.type === 'select') all[f.id] = f.options[f.options.length - 1][0];
         else if (f.type === 'text') all[f.id] = f.id.indexOf('Url') !== -1 ? 'https://example.com/a.jpg' : 'Welcome "home"';
     });
-    all.LinkWatchedToAccent = false; all.AutoBadgeText = false;
+    all.LinkWatchedToAccent = false; all.AutoBadgeText = false; all.TopBarLayout = 'centered';
     const kept = parse(T.buildCss(all));
     [
         ['A–Z picker (new layout)', '.alphaPicker-fixed-right'], ['Play All (MUI)', 'PlayArrowIcon'], ['watched dimming', ':has(.playedIndicator)'],
@@ -784,7 +784,7 @@
             + '<button class="btnPlay detailButton emby-button" title="Resume"><span class="material-icons"></span></button><button class="btnReplay detailButton emby-button" title="Play"><span class="material-icons"></span></button></div></div>'
             + '<div class="itemDetailsGroup"><a class="button-link">Studio</a></div></div></div>';
         document.head.appendChild(st); document.body.appendChild(host);
-        document.documentElement.classList.add('layout-desktop');
+        document.documentElement.classList.add('layout-desktop', 'tb-js');
         const [play, replay] = host.querySelectorAll('button'), css = (e, p) => getComputedStyle(e, p);
         const use = (o) => { st.textContent = T.buildCss(T.normaliseSettings(o)); };
         use({ BackgroundColor: '#1a1d29' });
@@ -799,8 +799,28 @@
         check('TV: white Play is an outline until it has focus', idle !== 'rgb(255, 255, 255)' && css(play).backgroundColor === 'rgb(255, 255, 255)', idle);
         document.documentElement.classList.remove('layout-desktop');
         st.remove(); host.remove();
+        const css2 = (name, extra) => T.buildCss(T.normaliseSettings(Object.assign({}, T.PRESETS[name], extra)));
+        const layouts = ['Netflix Red', 'Disney+', 'Apple TV+', 'Prime Video'].map(n => T.normaliseSettings(T.PRESETS[n])).map(v => [v.TopBarLayout, v.NavStyle, v.BannerStyle, v.HomeBannerStyle].join());
+        check('the streaming presets differ in layout, not only colour', new Set(layouts).size === 4, layouts.join(' | '));
+        check('episodes keep their names where titles are hidden', T.PRESETS['Disney+'].HideCardTitles && /\.card\[data-type="Episode"\] \.cardBox > \.cardText \{ display: block/.test(css2('Disney+')));
+        // A TV app in the desktop layout with a browser from before :has(): the gap for the picture and the picture go together.
+        const before2022 = (text) => { const x = new CSSStyleSheet(); x.replaceSync(text.replace(/@import url\([^)]*\);/g, '')); return [...x.cssRules].filter(r => !/:has\(|:is\(|:not\([^()]*,/.test(r.selectorText || '')).map(r => r.cssText).join('\n'); };
+        ['hero', 'cinema', 'split', 'card'].forEach(b => { const t = before2022(css2('Netflix Red', { BannerStyle: b }));
+            check('old TV browser keeps the picture: ' + b, /tb-details\.layout-desktop \.backdropContainer[^{]*\{[^}]*absolute/.test(t) && /tb-tv\.tb-details[^{]*withBackdrop \{ background/.test(t)); });
+        { const t = css2('Disney+', { TextScale: 110 });
+            check('text size on a TV app in the desktop layout grows from the TV size', /min-height: 1000px\) \{ html\.tb-tv\.layout-desktop \{ font-size: 29\.70px/.test(t));
+            check('side rail: not on TVs', !/\.layout-desktop body:not\(\.dashboardDocument\)/.test(t) && t.includes('.layout-desktop:not(.tb-tv) body:not(.dashboardDocument)')); }
+        { const d = document.createElement('div'); d.innerHTML = '<div class="itemDetailPage"></div>'; document.body.appendChild(d); const on = () => { window.__TBRuntime.markPage(); return document.documentElement.classList.contains('tb-details'); };
+            const shown = on(); d.firstChild.classList.add('hide'); check('the page is marked while a details page shows', shown && !on()); d.remove(); on(); }
+        const everyLayout = [].concat(...['centered', 'floating', 'side'].map(b => ['hero', 'cinema', 'split', 'card'].map(s => css2('Netflix Red', { TopBarLayout: b, BannerStyle: s }))));
+        const nested = (sel) => { let d = 0; for (const m of sel.matchAll(/:has\(|\(|\)/g)) { if (m[0] === ':has(' || d) { if (m[0] === ':has(' && d) return true; d += m[0] === ')' ? -1 : 1; } } return false; };
+        check('no layout nests :has() (browsers drop the whole rule)', !everyLayout.some(c => c.split('\n').some(l => nested(l.split('{')[0]))));
+        const balanced = everyLayout.every(c => { const x = new CSSStyleSheet(); x.replaceSync(c.replace(/^@import.*$/m, '')); return x.cssRules.length > 100 && c.split('{').length === c.split('}').length; });
+        check('every layout is well-formed CSS', balanced);
+        const railOnTv = css2('Disney+').split('\n').filter(l => /76px/.test(l) && !/layout-desktop/.test(l) && !/^@media/.test(l) && !/^html\.tb-docked/.test(l));
+        check('the side rail is for desktop only', railOnTv.length === 0, railOnTv[0]);
         const mine = T.personalSettings(T.PRESETS['Disney+'], T.defaultValues());
-        check('a personal preset keeps its own hidden parts', mine.HideDetailPoster && mine.HideCardTitles && mine.HideNavIcons);
+        check('a personal preset keeps its own hidden parts', mine.HideDetailPoster && mine.HideCardTitles && mine.HideTags);
         check('Disney+: the hover frame is white, not blue', /border: 3px solid #f9f9f9/.test(T.buildCss(T.normaliseSettings(T.PRESETS['Disney+']))));
     })();
 
@@ -860,7 +880,7 @@
         $('tb_search').focus();
         check('search box keeps focus while a menu elsewhere traps focus', document.activeElement === $('tb_search'), document.activeElement && (document.activeElement.id || document.activeElement.tagName));
         const url = document.querySelector('#tb-live-panel input[type="text"]');
-        if (url) { url.focus(); check('option text boxes keep focus too', document.activeElement === url); }
+        if (url) { url.closest(".tb-section").querySelector(".tb-sec-toggle").click(); url.focus(); check('option text boxes keep focus too', document.activeElement === url); url.closest(".tb-section").querySelector(".tb-sec-toggle").click(); }
         document.removeEventListener('focusin', contain);
         $('tb_search').blur(); trap.remove();
     })();
@@ -929,9 +949,16 @@
 
     // Collapse.
     const toggle = document.querySelector('.tb-sec-toggle[data-sec="1"]');
+    const inside = toggle.closest('.tb-section').querySelector('.tb-field');
+    check('every section starts collapsed', [...document.querySelectorAll('.tb-section')].every(s => s.classList.contains('tb-collapsed')) && inside.offsetHeight === 0);
     toggle.click();
-    check('sections collapse', toggle.closest('.tb-section').classList.contains('tb-collapsed'));
+    check('a section opens, and is remembered', toggle.getAttribute('aria-expanded') === 'true' && !toggle.closest('.tb-section').classList.contains('tb-collapsed')
+        && Object.keys(localStorage).some(k => /open-names$/.test(k) && JSON.parse(localStorage[k]).length === 1));
     toggle.click();
+    check('and collapses again', toggle.closest('.tb-section').classList.contains('tb-collapsed') && toggle.getAttribute('aria-expanded') === 'false');
+    $('tb_changed_only').checked = true; fire($('tb_changed_only'), 'change');
+    check('Changed only shows options inside collapsed sections', document.querySelector('.tb-field[data-id="BorderRadius"]').offsetHeight > 0);
+    $('tb_changed_only').checked = false; fire($('tb_changed_only'), 'change');
 
     // Presets.
     $('tb_preset').value = 'preset:Nord'; fire($('tb_preset'), 'change');

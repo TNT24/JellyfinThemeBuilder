@@ -170,6 +170,10 @@ and then and check your marker is in it (Theme Builder re-registers if not, reco
   for card counts need scaling on TV too.
 - Anything tinted for `:focus` must keep a strong solid state on TV (`.show-focus:focus`); a subtle hover tint is
   unreadable from the sofa.
+- **A TV is not always `.layout-tv`.** Some TV apps run the desktop layout with a remote on an old browser (Chromium 76), so every
+  `html:not(.layout-tv)` rule reaches them. The runtime marks TV hardware `tb-tv` (user agent), and what is showing with `tb-details`,
+  `tb-art` and `tb-mui`, so layouts need no `:has()`. There, Jellyfin's text is 20px / 27px (1080p) and its top bar about 65px, not
+  48px: use `var(--tb-bar, 48px)`. Avoid masks and filters; no side rail or floating bar.
 - **TV engines are old** (2020–2022 Tizen/webOS ≈ Chrome 69–85): no `:has()` (105), `:is()` (88) or `inset` (87).
   One unsupported selector drops the **whole rule**, so never mix a classic selector and a `:has()`/`:is()` one in one list.
 - **Check the TV client's own markup, not the server's.** The detail page poster gap (32.45vw) sits on `.detailRibbon` /
@@ -214,6 +218,9 @@ and then and check your marker is in it (Theme Builder re-registers if not, reco
   straight in `.cardBox` (10.10 to 12.4). Always cover both.
 - **Details banner on desktop (12.x)**: `.itemBackdrop` is an empty gap; the picture is `.backdropContainer` (fixed), seen through
   `.backgroundContainer.withBackdrop` at 0.86. Only phones and older clients paint `.itemBackdrop` itself.
+- **Top bar (12.x)**: `OffsetAppBar` puts a spacer after the bar with the bar's height set inline, so a tall bar (the side rail) pushes
+  the page down unless the spacer is overridden. A library's toolbar is the bar's second `.MuiToolbar-root`.
+- `:has()` can't be nested in `:has()`: the browser drops the whole rule. `.layout-desktop` is on `<html>` itself.
 - A plugin with NuGet dependencies has to ship their DLLs and list them in meta.json `assemblies`.
 
 ## Theme Builder 1.2.0 architecture (lessons worth reusing)

@@ -64,7 +64,7 @@ function sectionHtml(s, index) {
     const hides = own.filter(inHideList);
     const short = (f) => { const t = f.label.replace(/^Hide /, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
     return `<section class="tb-section" data-sec="${index}" data-group="${s.group}">
-        <h3><button type="button" class="tb-sec-toggle" data-sec="${index}" aria-expanded="true"><span class="tb-chev" aria-hidden="true">&#9662;</span>${s.section}</button>
+        <h3><button type="button" class="tb-sec-toggle" data-sec="${index}" aria-expanded="false"><span class="tb-chev" aria-hidden="true">&#9662;</span>${s.section}</button>
             <button type="button" class="tb-sec-reset" data-sec="${index}">Reset section</button></h3>
         ${own.filter(f => !inHideList(f)).map(f => fieldHtml(f)).join('')}
         ${hides.length ? `<div class="tb-hide-list"><div class="tb-hide-head">Hide on this page</div><div class="tb-hide-grid">${hides.map(f => fieldHtml(f, short(f))).join('')}</div></div>` : ''}
@@ -293,18 +293,18 @@ function wireFields(panel) {
         fields.forEach(f => { if (f.id && f._sec === Number(b.getAttribute('data-sec'))) v[f.id] = f.default; });
         setValues(v);
     }));
-    // Collapsed sections are remembered in this browser by name (so reordering sections is safe).
-    let collapsed = [];
-    try { collapsed = JSON.parse(prefs.get('collapsed-names', '[]')); } catch (e) { /* start open */ }
+    // Sections start collapsed. The ones left open are remembered in this browser by name (so reordering sections is safe).
+    let open = [];
+    try { open = JSON.parse(prefs.get('open-names', '[]')); } catch (e) { /* start collapsed */ }
     panel.querySelectorAll('.tb-section').forEach((s, i) => {
         const toggle = s.querySelector('.tb-sec-toggle');
         const show = () => toggle.setAttribute('aria-expanded', String(!s.classList.contains('tb-collapsed')));
-        if (collapsed.indexOf(sections[i].section) !== -1) s.classList.add('tb-collapsed');
+        if (open.indexOf(sections[i].section) === -1) s.classList.add('tb-collapsed');
         show();
         toggle.addEventListener('click', () => {
             s.classList.toggle('tb-collapsed');
             show();
-            prefs.set('collapsed-names', JSON.stringify([...panel.querySelectorAll('.tb-section.tb-collapsed')].map(x => sections[Number(x.getAttribute('data-sec'))].section)));
+            prefs.set('open-names', JSON.stringify([...panel.querySelectorAll('.tb-section:not(.tb-collapsed)')].map(x => sections[Number(x.getAttribute('data-sec'))].section)));
         });
     });
     // Accent suggestions from the artwork on the current page.
