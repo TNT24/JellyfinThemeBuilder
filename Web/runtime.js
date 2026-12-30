@@ -504,6 +504,7 @@ function start() {
     watchPage();
     loadServerSettings().then(() => {
         injectEntryPoints();
+        markPage();
         updateNight();
         setInterval(updateNight, 60000);
         updateAutoAccent();
@@ -512,11 +513,44 @@ function start() {
 
 // Marks <html> with what the page is showing, for the banner layouts. CSS could ask with :has(), but TV browsers from before
 // 2023 can't, and drop the rule: tb-details (a details page), tb-art (it has a backdrop), tb-mui (the newer top bar).
+// The details page picture in the TV layout. Jellyfin's own banner is for the other layouts, and its Backdrops setting is off by
+// default. Themes with a Banner Style ask for it with --tb-tv-picture and style it (bannerCss in shared/theme.js).
+let tvPictureFor = null;
+function tvPicture() {
+    const root = document.documentElement.classList;
+    const id = root.contains('tb-tv') && root.contains('layout-tv') && root.contains('tb-details')
+        ? (/[?&]id=([0-9a-f-]+)/i.exec(location.hash) || [])[1] || null : null;
+    if (id === tvPictureFor) return;
+    // Asked again on the next change if not: the theme may still be loading.
+    const wanted = !id || getComputedStyle(document.documentElement).getPropertyValue('--tb-tv-picture').trim() === '1';
+    if (!wanted && !tvPictureFor) return;
+    tvPictureFor = wanted ? id : null;
+    root.remove('tb-tv-art');
+    let layer = document.getElementById('tb-tv-art');
+    if (layer) layer.style.backgroundImage = '';
+    if (!tvPictureFor) return;
+    const api = window.ApiClient;
+    api.getItem(api.getCurrentUserId(), id).then((item) => {
+        const own = item.BackdropImageTags && item.BackdropImageTags[0], parent = item.ParentBackdropImageTags && item.ParentBackdropImageTags[0];
+        if (id !== tvPictureFor || !(own || parent)) return;
+        const url = api.getScaledImageUrl(own ? item.Id : item.ParentBackdropItemId, { type: 'Backdrop', tag: own || parent, maxWidth: 1920, quality: 80 });
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.id = 'tb-tv-art';
+            document.body.insertBefore(layer, document.body.firstChild);
+        }
+        layer.style.backgroundImage = `url("${url}")`;
+        root.add('tb-tv-art');
+    }).catch(() => { /* no picture */ });
+}
+
 let watchedBar = null, barSize = null;
 function markPage() {
     const root = document.documentElement.classList, layer = document.querySelector('.backgroundContainer');
     root.toggle('tb-details', !!document.querySelector('.itemDetailPage:not(.hide)'));
     root.toggle('tb-art', !!layer && layer.classList.contains('withBackdrop'));
+    tvPicture();
+    root.toggle('tb-home-art', !!document.querySelector('.homePage:not(.hide) .is-active .homeSectionsContainer.seasonalPicksBannerAdded .seasonalPicksBannerContainer'));
     const bar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
     root.toggle('tb-mui', !!document.querySelector('.MuiAppBar-root'));
     // Its height follows the text size (65px on a TV); the home banner reaches up behind it.
@@ -532,7 +566,7 @@ function markPage() {
 
 function watchPage() {
     // TV hardware, whatever layout Jellyfin is in: some TV apps run the desktop layout.
-    document.documentElement.classList.toggle('tb-tv', /Tizen|Web0S|webOS|SMART-TV|SmartTV|HbbTV/i.test(navigator.userAgent || ''));
+    document.documentElement.classList.toggle('tb-tv', document.documentElement.getAttribute('data-tb-frame') === 'tv' || /Tizen|Web0S|webOS|SMART-TV|SmartTV|HbbTV/i.test(navigator.userAgent || ''));
     ['viewbeforeshow', 'viewshow', 'hashchange'].forEach(type => window.addEventListener(type, () => { markPage(); setTimeout(markPage, 60); }, true));
     const layer = document.querySelector('.backgroundContainer');
     if (layer) new MutationObserver(markPage).observe(layer, { attributes: true, attributeFilter: ['class'] });
