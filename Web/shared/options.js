@@ -60,7 +60,7 @@ const fields = [
     { id: 'HideMyMediaRow', label: 'Hide "My Media" Library Row', type: 'checkbox', default: false, deviceNote: 'On TV, only on models from 2023 on (older TV browsers lack :has()).' },
     { id: 'LibraryTiles', label: '"My Media" Tiles', type: 'select', default: 'default', options: [['default', 'Pictures'], ['chips', 'Small text chips (Netflix)']], needs: { id: 'HideMyMediaRow', off: true }, devices: ['browser', 'phone'], keywords: 'libraries buttons pills' },
     { id: 'HomeBannerStyle', label: 'Home Banner (Seasonal Picks Banner plugin)', type: 'select', default: 'default', options: [['default', 'As the plugin shows it'], ['full', 'Edge to edge, behind the top bar (Disney+)'], ['tall', 'Edge to edge, almost full screen (Apple TV+)'], ['split', 'Picture on the right, text on the page colour (Prime Video)'], ['card', 'Large framed card (Netflix)']], devices: ['browser'], keywords: 'hero featured slider' },
-    { id: 'HideMyMediaTitles', label: 'Hide Titles Under "My Media" Tiles', type: 'checkbox', default: false, needs: { id: 'HideMyMediaRow', off: true } },
+    { id: 'HideMyMediaTitles', label: 'Hide Titles Under "My Media" Tiles', type: 'checkbox', default: true, needs: { id: 'HideMyMediaRow', off: true } },
     { id: 'HideRowSeeAll', label: 'Hide Row Title Arrows (›)', type: 'checkbox', default: false },
     { id: 'HidePlayAll', label: 'Hide "Play All" Button', type: 'checkbox', default: false, keywords: 'library toolbar' },
     { id: 'HideShuffle', label: 'Hide "Shuffle" Button', type: 'checkbox', default: false, keywords: 'random library toolbar' },

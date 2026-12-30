@@ -174,6 +174,8 @@ and then and check your marker is in it (Theme Builder re-registers if not, reco
   `html:not(.layout-tv)` rule reaches them. The runtime marks TV hardware `tb-tv` (user agent), and what is showing with `tb-details`,
   `tb-art` and `tb-mui`, so layouts need no `:has()`. There, Jellyfin's text is 20px / 27px (1080p) and its top bar about 65px, not
   48px: use `var(--tb-bar, 48px)`. Avoid masks and filters; no side rail or floating bar.
+  The same app also runs the TV layout (classic header with Home / Favourites tabs). Check both.
+  Such an app may also force `background-attachment: scroll` on `html`, which tiles a gradient every screen: use a fixed layer.
 - **TV engines are old** (2020–2022 Tizen/webOS ≈ Chrome 69–85): no `:has()` (105), `:is()` (88) or `inset` (87).
   One unsupported selector drops the **whole rule**, so never mix a classic selector and a `:has()`/`:is()` one in one list.
 - **Check the TV client's own markup, not the server's.** The detail page poster gap (32.45vw) sits on `.detailRibbon` /

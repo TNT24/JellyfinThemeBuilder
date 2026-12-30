@@ -110,6 +110,10 @@ ${bare} > .cardText:last-child { padding-bottom: ${v.ProgressPosition === 'inset
     // .detailPageContent, which in 10.10 wraps .detailPagePrimaryContent, so that one mustn't pad again.
     const deskTv = (s) => `.layout-desktop .itemDetailPage ${s}, .layout-tv .itemDetailPage ${s}`;
     const textAreas = ['.detailRibbon', '.detailPagePrimaryContent', '.detailPagePrimaryContainer.padded-left', '.detailPageContent'].map(deskTv).join(', ');
+    // TV layout: room between the top bar and the title, and around the buttons, where the focused one grows over its neighbours.
+    css += `.layout-tv .itemDetailPage .detailRibbon { padding-top: 1.5em; }
+.layout-tv .itemDetailPage .mainDetailButtons .detailButton { margin: 0 0.35em 0 0 !important; }
+.layout-tv .itemDetailPage .mainDetailButtons .detailButton.show-focus:focus { transform: scale(1.06) !important; }\n`;
     if (v.HideDetailPoster || v.DetailPosterSide === 'right') css += `${deskTv('.detailPageContent .detailPagePrimaryContent')} { padding-left: 0 !important; padding-right: 0 !important; }\n`;
     if (v.HideDetailPoster) {
         // Without the poster, give its space back instead of leaving a gap.
@@ -228,6 +232,19 @@ function cssStr(s) {
 // The runtime marks <html> with what is showing (tb-details, tb-art, tb-mui, tb-tv; see watchPage): TV apps that run the desktop
 // layout can have browsers from before :has(), which kept the gap for the picture but dropped the picture.
 function bannerCss(v, bg, pageText) {
+    // With a title logo, the same name in text goes: the film or show's own, or the show's on its seasons and episodes (whose own
+    // name then leads). Albums keep theirs, as their logo is the artist's. nth-last-child(2): a name with only its original title after it.
+    // The show's name is also the way back to the show, so its link is laid over the logo: click it, or go up to it with the remote.
+    const nameless = (where, width) => {
+        const names = `${where} .itemDetailPage .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer >`;
+        return `${names} .itemName:only-child { font-size: 0; margin: 0; }
+${names} .withOriginalTitle:first-child:nth-last-child(2) { display: none !important; }
+${where} .itemDetailPage .nameContainer { position: relative; }
+${names} .parentName:first-child { position: absolute; bottom: calc(100% + 1vh); ${v.DetailAlign === 'center' ? 'left: 50%; transform: translateX(-50%);' : 'left: 0;'} width: ${width}; height: 17vh; margin: 0 !important; padding: 0 !important; font-size: 0 !important; z-index: 1; }
+${names} .parentName:first-child bdi, ${names} .parentName:first-child a { display: block; width: 100%; height: 100%; margin: 0 !important; padding: 0 !important; background: none !important; transform: none !important; }
+${names} .parentName:first-child a:focus { box-shadow: 0 0 0 2px ${rgba(pageText, 0.9)} !important; border-radius: 6px !important; outline: none !important; }
+${names} .parentName:first-child + .itemName { font-size: 1.5em; margin-top: 0; }\n`;
+    };
     const page = 'html:not(.layout-tv) .itemDetailPage', desk = 'html.tb-js.layout-desktop .itemDetailPage', style = v.BannerStyle;
     const details = 'html.tb-details.layout-desktop', bare = 'html.tb-details.layout-desktop:not(.tb-art) .itemDetailPage', dim = Number(v.BannerDim);
     const centred = v.DetailAlign === 'center', card = style === 'card';
@@ -249,9 +266,9 @@ ${desk} .mainDetailButtons { margin: 0.6em 0 0 ${centred ? '0' : '-0.15em'}; }
 ${desk} .overview { max-width: 56em; font-size: 1.1em; line-height: 1.5; color: ${rgba(pageText, 0.87)}; }
 /* The title's logo sits right above the details, in place of a plain title. */
 ${desk} .detailLogo { top: ${logo}vh; height: 17vh; ${centred ? 'background-position: center bottom;' : 'left: 3.3% !important; right: auto !important; background-position: left bottom;'} }
-/* Jellyfin drops the logo from smaller windows. */
+${v.HideDetailLogo ? '' : `/* Jellyfin drops the logo from smaller windows. */
 ${desk} .detailLogo:not(.hide) { display: block !important; }
-${desk} .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer > .itemName:only-child { font-size: 0; margin: 0; }\n`;
+${nameless('html.tb-js.layout-desktop', '25vw')}`}\n`;
     if (style === 'split') {
         // Older browsers know one mask at a time: they get the side fade, and the lower edge blends in through the overlay.
         const left = 'linear-gradient(to right, transparent 0%, #000 45%)';
@@ -279,10 +296,31 @@ ${desk} .detailLogo { top: calc(${high - 17}vh - 9.5em); ${centred ? '' : 'left:
 ${tv} .backgroundContainer.withBackdrop { background: ${layers.join(', ')} !important; }
 html.tb-tv .itemDetailPage .itemBackdrop { -webkit-mask-image: none; mask-image: none; }
 html.tb-tv.layout-desktop .itemDetailPage .itemBackdrop::after { content: none !important; }\n`;
+    // TV layout: Jellyfin shows no banner there, so the runtime puts the picture on a layer of its own (tb-tv-art, see tvPicture).
+    // It fills the screen and stays put while the page scrolls over it, which TVs draw cheaply.
+    const wide = style === 'split' ? `linear-gradient(to right, ${bg} 25%, ${rgba(bg, 0.35)} 75%)` : `linear-gradient(to right, ${rgba(bg, 0.94)} 0%, ${rgba(bg, 0.3)} 75%)`;
+    css += `#tb-tv-art { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; background-position: center; background-size: cover; will-change: transform; }
+html.layout-tv.tb-details.tb-tv-art #tb-tv-art { display: block; }
+#tb-tv-art::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: ${dim > 0 ? `linear-gradient(${rgba('#000000', dim)}, ${rgba('#000000', dim)}), ` : ''}linear-gradient(to top, ${rgba(bg, 0.95)} 0%, ${rgba(bg, 0)} 65%), ${centred ? rgba(bg, 0.55) + ' none' : wide}; }
+html { --tb-tv-picture: 1; }
+html.layout-tv.tb-tv-art .backdropContainer { display: none; }
+html.layout-tv.tb-tv-art .backgroundContainer { background: none !important; }
+html.layout-tv.tb-details.tb-tv-art .itemDetailPage .detailRibbon { padding-top: 26vh !important; }
+/* The title's logo in place of a plain title, right above the details, as on computers. */
+${v.HideDetailLogo ? '' : `html.layout-tv.tb-tv-art .itemDetailPage .detailLogo:not(.hide) { display: block !important; top: calc(3.6em + 8vh); height: 17vh; width: 30vw; ${centred ? 'left: 50% !important; right: auto !important; transform: translateX(-50%); background-position: center bottom;' : 'left: 3.3% !important; right: auto !important; background-position: left bottom;'} }
+${nameless('html.layout-tv.tb-tv-art', '30vw')}`}
+.layout-tv .itemDetailPage .mainDetailButtons { margin: 1em 0 0.4em; }
+.layout-tv .itemDetailPage .overview { max-width: 50em; line-height: 1.5; color: ${rgba(pageText, 0.87)}; }
+${tvBar('html.layout-tv.tb-tv-art', bg)}`;
     // No backdrop to show: no tall empty space either.
     css += `${bare} .itemBackdrop { height: ${card ? 34 : up + 22}vh; }
 ${bare} .detailLogo { top: ${card ? '6vh' : '4vh'}; }\n`;
     return css;
+}
+
+// The TV layout's top bar over a picture.
+function tvBar(where, bg) {
+    return `${where} .skinHeader { background: linear-gradient(to bottom, ${rgba(bg, 0.7)} 0%, ${rgba(bg, 0)} 100%) !important; box-shadow: none !important; }\n`;
 }
 
 // The Seasonal Picks Banner plugin's banner on Home, in the same layouts. Its own edge-to-edge mode is left alone.
@@ -316,8 +354,17 @@ ${slide} .seasonalPicksBannerContent > * { max-width: 40%; }\n`;
         // TVs: gradients instead of masks, as on the details page.
         const low = `linear-gradient(to top, ${bg} 0%, ${rgba(bg, 0)} 32%)`;
         css += `html.tb-tv${slide.slice(4)} .seasonalPicksBannerBackdrop { -webkit-mask-image: none; mask-image: none; }
-html.tb-tv${slide.slice(4)} .seasonalPicksBannerContent { background: ${low}, ${style === 'split' ? `linear-gradient(to right, ${bg} 32%, ${rgba(bg, 0)} 62%)` : shade(0.85, 60)} !important; }\n`;
+html.tb-tv${slide.slice(4)} .seasonalPicksBannerContent { box-shadow: inset 0 -3px 0 ${bg}; background: ${low}, ${style === 'split' ? `linear-gradient(to right, ${bg} 32%, ${rgba(bg, 0)} 62%)` : shade(0.85, 60)} !important; }\n`;
     }
+    // The TV layout gets the same banner. Its top bar is a different one, which scrolls away with the page: the page leaves 6.7em for it.
+    css += css.split('\n').filter(l => l && !l.includes('.tb-mui')).join('\n').split('.layout-desktop').join('.layout-tv') + '\n';
+    // Without a mask the banner ends in the page's colour, and a gradient page is another shade there: blend it in below.
+    if (!card) css += `html.tb-js.layout-tv .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded { position: relative; }
+html.tb-js.layout-tv .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded::before { content: ''; position: absolute; top: ${high}vh; left: 0; right: 0; height: 40vh; z-index: -1; pointer-events: none; background: linear-gradient(to bottom, ${bg}, ${rgba(bg, 0)}); }
+/* A banner that ends between two pixels lets a line of the picture through. */
+html.tb-js.layout-tv .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded::after { content: ''; position: absolute; top: calc(${high}vh - 4px); left: 0; right: 0; height: 7px; z-index: 1; pointer-events: none; background: ${bg}; }
+html.tb-js.layout-tv .homePage :not(.seasonalPicksBannerHeroMode) > .homeSectionsContainer.seasonalPicksBannerAdded { margin-top: -6.7em !important; }
+${tvBar('html.layout-tv.tb-home-art', bg)}`;
     return css;
 }
 
@@ -392,8 +439,13 @@ ${now} { color: ${text} !important; font-weight: 700 !important; box-shadow: ${v
         if (v.NavStyle === 'pill') css += `${now} { background-color: ${rgba(text, 0.2)} !important; border-radius: 10em !important; }\n`;
         if (v.NavStyle === 'underline') css += `${now} { border-radius: 0 !important; }\n`;
         // TV layout: a solid tab is how you see where the remote is, so the selected one is only tinted until it has focus.
-        if (v.NavStyle === 'solid') css += `.layout-tv .headerTabs .emby-tab-button-active:not(:focus) { background-color: ${rgba(text, 0.18)} !important; color: ${text} !important; }\n`;
-        css += `html.layout-tv .headerTabs .emby-tab-button.show-focus:focus { background-color: ${text} !important; color: ${contrastText(text)} !important; border-radius: 10em !important; box-shadow: none !important; }\n`;
+        // The capsule goes around the name: a tab is as tall as the bar, which cut off its top and bottom.
+        const tvTab = 'html.layout-tv .headerTabs .emby-tab-button', name = '> .emby-button-foreground';
+        css += `${tvTab} ${name} { padding: 0.35em 1em; margin: -0.35em -1em; border-radius: 10em; }\n`;
+        if (v.NavStyle === 'solid' || v.NavStyle === 'pill') css += `${tvTab}-active { background: transparent !important; color: ${text} !important; }
+${tvTab}-active ${name} { background-color: ${rgba(text, 0.2)}; }\n`;
+        css += `${tvTab}.show-focus:focus { background: transparent !important; box-shadow: none !important; transform: none !important; color: ${contrastText(text)} !important; }
+${tvTab}.show-focus:focus ${name} { background-color: ${text}; }\n`;
     }
     if (v.HideNavIcons) css += `.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > .MuiButton-root:not(:first-child) .MuiButton-startIcon { display: none !important; }\n`;
     if (v.BrightTitles) css += `.sectionTitle, .sectionTitleTextButton, .itemDetailPage .itemName, .itemDetailPage .parentName { color: ${pageText} !important; font-weight: 700 !important; }
@@ -412,15 +464,22 @@ ${now} { color: ${text} !important; font-weight: 700 !important; box-shadow: ${v
     css += `html.tb-tv:not(.layout-tv) :focus { outline-color: ${ring} !important; }
 html.tb-tv:not(.layout-tv) .card:focus .cardBox { outline-color: ${ring}; border-radius: ${v.BorderRadius}em; }\n`;
     if (v.HideUnwatchedCount) css += `.cardIndicators .countIndicator, .listItemIndicators .countIndicator { display: none !important; }\n`;
-    if (v.DescriptionFirst) css += `html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection { display: flex; flex-direction: column; }
-html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > * { order: 3; min-width: 0; }
-html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > .detailSectionContent { order: 0; }
-html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > .trackSelections { order: 1; }
-html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection > .itemDetailsGroup { order: 2; }\n`;
+    // Standard TV apps bundle older clients with other markup, so on TVs only where the runtime (tb-js) is.
+    if (v.DescriptionFirst) {
+        const inOrder = (s) => `html:not(.layout-tv) .itemDetailPage .detailPagePrimaryContent > .detailSection${s}, html.tb-js.layout-tv .itemDetailPage .detailPagePrimaryContent > .detailSection${s}`;
+        css += `${inOrder('')} { display: flex; flex-direction: column; }
+${inOrder(' > *')} { order: 3; min-width: 0; }
+${inOrder(' > .detailSectionContent')} { order: 0; }
+${inOrder(' > .trackSelections')} { order: 1; }
+${inOrder(' > .itemDetailsGroup')} { order: 2; }\n`;
+    }
     // The other Play buttons go with a solid Play button that has its own colour: the home banners' and a library's Play All.
     if (v.FilledPlayButton && !v.LinkPlayToAccent) {
         const c = v.PlayButtonColor, text = contrastText(c);
         css += `html:not(.layout-tv) .editorsChoiceContainer .button-submit, html:not(.layout-tv) .seasonalPicksBannerContainer .button-submit { background-color: ${c} !important; color: ${text} !important; }
+/* TVs: solid only with the remote on it, as on the details page. */
+html.layout-tv .seasonalPicksBannerContainer .seasonalPicksBannerPlayButton { background-color: ${rgba(contrastText(bg), 0.15)} !important; color: ${contrastText(bg)} !important; box-shadow: inset 0 0 0 0.12em ${contrastText(bg)} !important; opacity: 1 !important; }
+html.layout-tv .seasonalPicksBannerContainer .seasonalPicksBannerPlayButton:focus { background-color: ${c} !important; color: ${text} !important; box-shadow: none !important; }
 html:not(.layout-tv) .MuiButtonGroup-root:has([data-testid="PlayArrowIcon"], [data-testid="ShuffleIcon"]) > .MuiButton-containedPrimary { background-color: ${c} !important; color: ${text} !important; border-color: ${rgba(text, 0.2)} !important; }\n`;
     }
     if (v.PlainLinks) css += `.itemDetailPage .itemDetailsGroup a, .itemDetailPage .itemExternalLinks a, .itemDetailPage .itemGenres a, .itemDetailPage .itemTags a, .itemDetailPage .overview-expand { color: ${rgba(pageText, 0.87)} !important; font-weight: 400 !important; }\n`;
@@ -541,9 +600,11 @@ html .emby-checkbox:focus:not(:checked) + span + .checkboxOutline { border-color
 .button-submit, .raised, .emby-input, .emby-select-withcolor, .emby-textarea, .dialog, .actionSheet { border-radius: ${r}em !important; }
 /* Clip every layer of the card (image, overlay, hover ring) to one identical rounded shape. */
 .cardScalable { overflow: hidden; }
-/* TVs (and phones) draw focus as a 0.5em border around the poster, so its outer radius needs that much
-   more or the image inside is clipped to square corners. */
-.card.show-focus:not(.show-animation):not(.personCard) .cardBox:not(.visualCardBox) .cardScalable, .card.show-focus:not(.show-animation):not(.personCard) .cardBox.visualCardBox { border-radius: ${(Number(r) + 0.5).toFixed(2)}em !important; }
+/* TVs (and phones) keep a 0.5em border around the poster and colour it for focus, which is a heavy outline on a big screen:
+   colour 0.2em of it and leave the rest as a gap. Its outer radius needs that much more than the image's. */
+.card.show-focus:not(.show-animation) .cardBox:not(.visualCardBox) .cardScalable { border-width: 0.2em !important; margin: 0.3em !important; }
+.card.show-focus:not(.show-animation) .cardBox.visualCardBox { border-width: 0.2em !important; }
+.card.show-focus:not(.show-animation):not(.personCard) .cardBox:not(.visualCardBox) .cardScalable, .card.show-focus:not(.show-animation):not(.personCard) .cardBox.visualCardBox { border-radius: ${(Number(r) + 0.2).toFixed(2)}em !important; }
 .cardBox { margin: ${v.GridSpacing}em !important; transition: transform 0.2s ease, box-shadow 0.2s ease; }
 /* In rows and grids the web client puts the whole gap on one side so the first poster lines up with the row
    title; the same margin on both sides pushed every row in by one margin. */
@@ -562,13 +623,13 @@ html .emby-checkbox:focus:not(:checked) + span + .checkboxOutline { border-color
 .itemLinearProgress .MuiLinearProgress-bar { background-color: ${tracker} !important; border-radius: ${v.ProgressTrackerRadius}em !important; }
 `;
 
-    // TV posters sit in a 0.5em see-through focus frame; a matching negative spread keeps the shadow (and the
-    // hover glow below) on the image instead of floating 0.5em out around the empty frame.
+    // TV posters sit in a 0.2em see-through focus frame; a matching negative spread keeps the shadow (and the
+    // hover glow below) on the image instead of floating 0.2em out around the empty frame.
     const tvFramed = '.card.show-focus:not(.show-animation) .cardBox:not(.visualCardBox) .cardScalable';
     // The web client clips each card to its own box (contain: paint). In rows and grids the poster starts at the
     // card's left edge (see the spacing rule above), so the shadow, hover glow and zoom were cut off on the left.
     if (v.EnableCardShadow || v.EnableHoverZoom || v.EnableHoverGlow) css += `.card:not(.show-animation) { contain: layout style !important; }\n`;
-    if (v.EnableCardShadow) css += `.cardScalable { box-shadow: 0 6px 16px rgba(0,0,0,0.55); }\n${tvFramed} { box-shadow: 0 6px 16px -0.5em rgba(0,0,0,0.55); }\n`;
+    if (v.EnableCardShadow) css += `.cardScalable { box-shadow: 0 6px 16px rgba(0,0,0,0.55); }\n${tvFramed} { box-shadow: 0 6px 16px -0.2em rgba(0,0,0,0.55); }\n`;
     // Lift the hovered card above its neighbours, otherwise the next card paints over its zoom/glow edges.
     if (v.EnableHoverZoom || v.EnableHoverGlow) {
         css += `@media (hover: hover) and (pointer: fine) { .card:hover .cardBox { position: relative; z-index: 5; } }\n`;
@@ -587,7 +648,7 @@ html .emby-checkbox:focus:not(:checked) + span + .checkboxOutline { border-color
             ['.cardScalable', '.cardImageContainer', '.cardContent', '.cardOverlayContainer', '.visualCardBox', '.cardScalable::after', '.cardScalable::before'].forEach(p => sels.push(`${w} ${p}`)));
         css += `${sels.join(', ')} { border-radius: ${v.WideTileRadius}em !important; }\n`;
         const tvWide = ['.backdropCard', '.overflowBackdropCard', '.smallBackdropCard'].map(w => `.card${w}.show-focus:not(.show-animation) .cardBox:not(.visualCardBox) .cardScalable, .card${w}.show-focus:not(.show-animation) .cardBox.visualCardBox`);
-        css += `${tvWide.join(', ')} { border-radius: ${(Number(v.WideTileRadius) + 0.5).toFixed(2)}em !important; }\n`;
+        css += `${tvWide.join(', ')} { border-radius: ${(Number(v.WideTileRadius) + 0.2).toFixed(2)}em !important; }\n`;
     }
     // A thin border drawn inside the image edge (::before; ::after is the hover ring).
     if (Number(v.CardBorderWidth) > 0) css += `.cardScalable::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border: ${v.CardBorderWidth}px solid ${rgba(v.CardBorderColor, v.CardBorderOpacity)}; border-radius: ${r}em; pointer-events: none; z-index: 2; }\n`;
@@ -600,7 +661,7 @@ html .emby-checkbox:focus:not(:checked) + span + .checkboxOutline { border-color
     // neighbouring cards nor the row's scroll container can clip its left/right sides.
     if (v.EnableHoverGlow) css += `@media (hover: hover) and (pointer: fine) {
 .card:hover .cardScalable { box-shadow: 0 0 ${v.GlowSize}px ${glow}; }
-.card.show-focus:not(.show-animation):hover .cardBox:not(.visualCardBox) .cardScalable { box-shadow: 0 0 ${v.GlowSize}px -0.5em ${glow}; }
+.card.show-focus:not(.show-animation):hover .cardBox:not(.visualCardBox) .cardScalable { box-shadow: 0 0 ${v.GlowSize}px -0.2em ${glow}; }
 .card:hover .cardScalable::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border: 3px solid ${glow}; border-radius: ${r}em; pointer-events: none; z-index: 3; }
 }\n`;
     // TVs have no hover: show the glow ring on the remote-focused card instead.
@@ -715,7 +776,8 @@ html:not(.layout-tv) ${on(':hover')} { opacity: 0.85; }
 /* Phones: its own full-width line, like the services' phone apps; next to six round buttons it ran off the screen. */
 .layout-mobile .itemDetailPage .mainDetailButtons { flex-wrap: wrap; justify-content: center; }
 .layout-mobile ${on('')} { width: 100%; justify-content: center; margin: 0 0 0.7em !important; padding: 0.7em 1em !important; }
-html:not(.layout-tv) .itemDetailPage .mainDetailButtons .detailButton:not(.btnPlay) { background-color: ${rgba(contrastText(bg), 0.14)}; margin: 0 0.25em !important; }\n`;
+html:not(.layout-tv) .itemDetailPage .mainDetailButtons .detailButton:not(.btnPlay) { background-color: ${rgba(contrastText(bg), 0.14)}; margin: 0 0.25em !important; }
+.layout-tv .itemDetailPage .mainDetailButtons .detailButton:not(.btnPlay):not(:focus) { background-color: ${rgba(contrastText(bg), 0.14)}; }\n`;
     }
     hide(v.HideTrailerBtn, '.itemDetailPage .btnPlayTrailer');
     hide(v.HideDownloadBtn, '.itemDetailPage .btnDownload');
@@ -827,8 +889,12 @@ html:not(.layout-tv) .itemDetailPage .mainDetailButtons .detailButton:not(.btnPl
     // Below its banner, the web client paints a details page in its own dark grey (when Backdrops are off).
     css += `.noBackdropTransparency .detailPageWrapperContainer { background: ${layers.concat(bg).join(', ')} !important; background-attachment: fixed !important; }\n`;
     css += styleCss(v, bg);
+    // TV apps may unpin page backgrounds to scroll faster, and then a screen-high gradient repeats down the
+    // page. A layer of its own stays put, and costs nothing to scroll over.
+    if (layers.length) css += `html.tb-tv, html.layout-tv { background: ${bg} !important; }
+html.tb-tv::before, html.layout-tv::before { content: ''; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; background: ${layers.join(', ')}; will-change: transform; }\n`;
     // TV layout: just the page colour (a large fixed image is also heavy for TV hardware).
-    if (layers.length && v.TvPlainBackground) css += `html.layout-tv { background: ${bg} !important; }\n`;
+    if (layers.length && v.TvPlainBackground) css += `html.layout-tv::before { content: none !important; }\n`;
 
     // Frosted glass: see-through menus/dialogs that blur what's behind them (the top bar has its own settings).
     if (v.GlassMenus) css += `.mainDrawer, .dialog, .actionSheet, .MuiPaper-root:not(.MuiAppBar-root), .appfooter, .toast { background-color: ${rgba(surface, v.GlassOpacity)} !important; backdrop-filter: blur(16px) saturate(1.2) !important; -webkit-backdrop-filter: blur(16px) saturate(1.2) !important; }

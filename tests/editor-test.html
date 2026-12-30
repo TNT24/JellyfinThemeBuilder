@@ -134,7 +134,7 @@
             + '<div class="itemDetailPage"><div class="mainDetailButtons"><button class="detailButton emby-button show-focus"><span class="material-icons"></span></button><button class="detailButton emby-button"><span class="material-icons"></span></button></div></div>';
         document.head.appendChild(st); document.body.appendChild(host);
         const [tvS, deskS] = [...host.querySelectorAll('.cardScalable')].map(e => getComputedStyle(e).boxShadow);
-        check('TV card shadow hugs the image (spread -0.5em)', /-5px/.test(tvS) && !/-5px/.test(deskS), tvS + ' | ' + deskS);
+        check('TV card shadow hugs the image (spread -0.2em)', /-2px/.test(tvS) && !/-2px/.test(deskS), tvS + ' | ' + deskS);
         const [tvBtn, deskBtn] = host.querySelectorAll('.detailButton');
         tvBtn.focus();
         const f = getComputedStyle(tvBtn).backgroundColor, fi = getComputedStyle(tvBtn.querySelector('.material-icons')).color;
@@ -186,7 +186,7 @@
         ['home row title size', '.homeSectionsContainer .sectionTitleContainer'], ['my media titles', 'data-type="UserView"'],
         ['wide tiles', '.backdropCard .cardScalable'], ['profile icon (MUI)', 'MuiAvatar-colorDefault'], ['poster size', '.vertical-wrap > .portraitCard'], ['card title overlay', '.cardFooter'], ['centred TV header', '.skinHeader .headerLeft .pageTitle'], ['hidden poster gap', '.detailPagePrimaryContent'], ['toggle switches', 'mdl-switch__thumb'],
         ['see-through background layer', '.backgroundContainer:not(.withBackdrop)'], ['TV text size', 'html.layout-tv'], ['TV grid sizes', '.layout-tv .vertical-wrap > .portraitCard'],
-        ['TV card shadow', '-0.5em'], ['TV detail button focus', '.show-focus:focus .material-icons'], ['TV floating button focus', '.layout-tv .emby-button.detailFloatingButton:focus'],
+        ['TV card shadow', '-0.2em'], ['TV detail button focus', '.show-focus:focus .material-icons'], ['TV floating button focus', '.layout-tv .emby-button.detailFloatingButton:focus'],
         ['multi-select bar', '.selectionCommandsPanel'], ['dialog headers', '.formDialogHeader'], ['no TV header blur', '.layout-tv .skinHeader'], ['centred TV tab strip', '.headerTabs { margin-left: auto'],
         ['profile icon (classic)', '.headerUserButton:not(.headerUserButtonRound)'], ['watched dimming', '.layout-tv .cardIndicators .playedIndicator'],
         ['version count badge', '.mediaSourceIndicator'], ['solid menus, no blur', 'html.layout-tv .mainDrawer'], ['old client poster gap', '.detailPagePrimaryContainer.padded-left']
@@ -675,7 +675,7 @@
         document.head.appendChild(st); document.body.appendChild(host);
         const [tv, person, visual] = host.querySelectorAll('.card');
         const got = getComputedStyle(tv.querySelector('.cardScalable')).borderTopLeftRadius;
-        check('TV poster radius includes the focus border', got === '9px', got);
+        check('TV poster radius includes the focus border', got === '6px', got);
         const border = getComputedStyle(tv.querySelector('.cardScalable'), '::before').borderTopLeftRadius;
         check('card border follows the image corners, not the TV focus frame', border === '4px', border);
         const round = getComputedStyle(person.querySelector('.cardScalable')).borderTopLeftRadius;
@@ -807,6 +807,16 @@
         const before2022 = (text) => { const x = new CSSStyleSheet(); x.replaceSync(text.replace(/@import url\([^)]*\);/g, '')); return [...x.cssRules].filter(r => !/:has\(|:is\(|:not\([^()]*,/.test(r.selectorText || '')).map(r => r.cssText).join('\n'); };
         ['hero', 'cinema', 'split', 'card'].forEach(b => { const t = before2022(css2('Netflix Red', { BannerStyle: b }));
             check('old TV browser keeps the picture: ' + b, /tb-details\.layout-desktop \.backdropContainer[^{]*\{[^}]*absolute/.test(t) && /tb-tv\.tb-details[^{]*withBackdrop \{ background/.test(t)); });
+        check('page gradient on TVs is a layer of its own, not a repeating background', /html\.tb-tv, html\.layout-tv \{ background: #0b0c0f !important; \}\s*html\.tb-tv::before, html\.layout-tv::before \{[^}]*position: fixed[^}]*linear-gradient/.test(css2('Hulu', {})) && !css2('Netflix Red', {}).includes('::before { content: \'\'; position: fixed'));
+        check('TV: thin outline around the focused poster', /border-width: 0\.2em !important; margin: 0\.3em/.test(css2('Hulu', {})));
+        check('TV: the focused tab is a capsule around its name', /html\.layout-tv \.headerTabs \.emby-tab-button\.show-focus:focus > \.emby-button-foreground \{ background-color/.test(css2('Hulu', {})));
+        check('TV: banner styles have a picture on the details page', /layout-tv\.tb-details\.tb-tv-art #tb-tv-art \{ display: block/.test(css2('Hulu', {})) && !css2('Hulu', { BannerStyle: 'default' }).includes('#tb-tv-art'));
+        { const t = css2('Hulu', {}); check('TV: home banner, logo and description as on computers', /html\.tb-js\.layout-tv \.homePage[^{]*\{ margin-top: -6\.7em/.test(t) && /html\.tb-js\.layout-tv \.homePage[^{]*\.splide__track[^{]*\{ height: 72vh/.test(t) && /layout-tv\.tb-tv-art \.itemDetailPage \.detailLogo/.test(t) && /html\.tb-js\.layout-tv[^{]*> \.detailSectionContent \{ order: 0/.test(t)); }
+        { const d = document.createElement('div'); document.documentElement.classList.add('tb-js', 'layout-desktop'); const st = document.createElement('style'); st.textContent = css2('Hulu', {}).replace(/@import url\([^)]*\);/g, ''); document.head.appendChild(st); document.body.appendChild(d);
+            const shown = (logo, names) => { d.innerHTML = '<div class="itemDetailPage"><div class="detailLogo ' + logo + '"></div><div class="detailPageWrapperContainer"><div class="nameContainer">' + names + '</div></div></div>'; return [...d.querySelectorAll('.nameContainer > *')].map(e => { const s = getComputedStyle(e); return s.display !== 'none' && s.fontSize !== '0px' ? 1 : 0; }).join(''); };
+            const ep = '<h1 class="parentName">Show</h1><h3 class="itemName">Season 1</h3>', film = '<h1 class="itemName parentNameLast">Film</h1>', foreign = '<h1 class="itemName withOriginalTitle">Film</h1><h4 class="itemName originalTitle">Le film</h4>', album = '<h1 class="itemName parentNameLast">Album</h1><h3 class="parentName musicParentName">Artist</h3>';
+            const got = [shown('', ep), shown('', film), shown('', foreign), shown('', album), shown('hide', ep), shown('hide', film)].join(' '); st.remove(); d.remove(); document.documentElement.classList.remove('tb-js', 'layout-desktop');
+            check('names a title logo already shows are hidden', got === '01 0 01 11 11 1', got); }
         { const t = css2('Disney+', { TextScale: 110 });
             check('text size on a TV app in the desktop layout grows from the TV size', /min-height: 1000px\) \{ html\.tb-tv\.layout-desktop \{ font-size: 29\.70px/.test(t));
             check('side rail: not on TVs', !/\.layout-desktop body:not\(\.dashboardDocument\)/.test(t) && t.includes('.layout-desktop:not(.tb-tv) body:not(.dashboardDocument)')); }
