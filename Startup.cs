@@ -13,7 +13,6 @@ using MediaBrowser.Common.Net;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Model.Activity;
-using MediaBrowser.Model.Branding;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -83,6 +82,14 @@ namespace JellyfinThemeBuilder
                 LastCheckAt = DateTime.UtcNow;
                 LastCheckInjected = injected;
                 LastCheckError = error;
+                // The script is on the page, so an earlier failure is over (it can come back by itself, when another
+                // plugin finishes loading).
+                if (injected == true && State == "failed")
+                {
+                    State = "registered";
+                    Error = null;
+                    RegisteredAt ??= DateTime.UtcNow;
+                }
             }
         }
 
@@ -119,12 +126,14 @@ namespace JellyfinThemeBuilder
         // that the page still has the script.
         private const int RegisterAttempts = 60;
         private static readonly TimeSpan RegisterRetryDelay = TimeSpan.FromSeconds(2);
+        private static readonly TimeSpan ScheduleInterval = TimeSpan.FromMinutes(1);
         private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(5);
 
         private readonly ILogger<ThemeBuilderStartup> _logger;
         private readonly IServerConfigurationManager _config;
         private readonly IServerApplicationHost _host;
         private readonly IActivityManager _activity;
+        private readonly ThemeService _themes;
         private readonly CancellationTokenSource _stopping = new();
         private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
@@ -134,39 +143,34 @@ namespace JellyfinThemeBuilder
         private bool _reportedProblem;
 
         public ThemeBuilderStartup(ILogger<ThemeBuilderStartup> logger, IServerConfigurationManager config,
-            IServerApplicationHost host, IActivityManager activity)
+            IServerApplicationHost host, IActivityManager activity, ThemeService themes)
         {
             _logger = logger;
             _config = config;
             _host = host;
             _activity = activity;
-        }
-
-        private void RestoreBrandingCopy()
-        {
-            try
-            {
-                string? css = Plugin.Instance?.Configuration.GeneratedCss;
-                var branding = _config.GetConfiguration<BrandingOptions>("branding");
-                string? merged = BrandingSync.Merge(branding.CustomCss, css);
-                if (merged == null) return;
-                branding.CustomCss = merged;
-                _config.SaveConfiguration("branding", branding);
-                _logger.LogInformation("[ThemeBuilder] The theme's copy in Custom CSS (used by TV apps) was missing or out of date; restored it from the saved theme.");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "[ThemeBuilder] Could not check the theme's copy in Custom CSS.");
-            }
+            _themes = themes;
         }
 
         public Task StartAsync(CancellationToken cancellationToken)
         {
-            RestoreBrandingCopy();
+            // Rebuilds the theme after a plugin update and puts a missing Custom CSS copy back, without waiting for an
+            // administrator to open the web client.
+            try
+            {
+                _themes.Apply();
+                // The configuration was replaced from outside (another client, a restored backup).
+                Plugin.Instance.ConfigurationChanged += (_, _) => _themes.Apply();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[ThemeBuilder] Could not apply the theme at startup.");
+            }
 
             _logger.LogInformation("[ThemeBuilder] Server booted. Registering global script with File Transformation.");
             // Not awaited: startup mustn't wait for the retries or the checks.
             _ = Task.Run(() => RunAsync(_stopping.Token));
+            _ = Task.Run(() => WatchScheduleAsync(_stopping.Token));
             return Task.CompletedTask;
         }
 
@@ -180,6 +184,27 @@ namespace JellyfinThemeBuilder
         {
             _stopping.Dispose();
             _http.Dispose();
+        }
+
+        // Switches to and from scheduled themes. On its own: it has to work without File Transformation too.
+        private async Task WatchScheduleAsync(CancellationToken token)
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(ScheduleInterval, token).ConfigureAwait(false);
+                    _themes.ApplyIfScheduleChanged();
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[ThemeBuilder] Could not switch to the scheduled theme.");
+                }
+            }
         }
 
         private async Task RunAsync(CancellationToken token)
@@ -245,6 +270,7 @@ namespace JellyfinThemeBuilder
         private async Task CheckAndRepairAsync(CancellationToken token)
         {
             bool? injected = await PageHasScriptAsync(token).ConfigureAwait(false);
+            if (injected == true) _reportedProblem = false;
             if (injected != false) return;
 
             _logger.LogWarning("[ThemeBuilder] The web client's index.html no longer has the theme script; registering with File Transformation again.");

@@ -82,9 +82,9 @@
                     <h3>How to use it</h3>
                     <ol>
                         <li>Open the <b>user menu</b> (your profile picture, top right) and choose <b>Theme Editor</b>, or use the button above.</li>
-                        <li>Change options on the right. The preview and the page behind update <b>live</b>.</li>
-                        <li>Try a <b>Preset</b>, search options, or click <b>Changed only</b> to review your edits.</li>
-                        <li>Click <b>Save &amp; Reload</b>. The theme applies to everyone.</li>
+                        <li>Change options in the panel. The page beside it updates <b>live</b>; <b>Phone</b> and <b>TV</b> show Jellyfin at that size.</li>
+                        <li>Start from a <b>preset</b>, search options, or click <b>Changed only</b> to review your edits.</li>
+                        <li>Click <b>Save for everyone</b>.</li>
                     </ol>
                 </div>
                 <div class="tbc-card">
@@ -92,7 +92,7 @@
                     <ul>
                         <li><b>Close without saving</b> discards everything (you'll be asked first).</li>
                         <li><b>Undo / Redo</b> (Ctrl+Z / Ctrl+Y) while editing.</li>
-                        <li><b>Previous save</b> brings back the theme from before your last save.</li>
+                        <li><b>History</b> (in the <b>…</b> menu) has your last 15 saves; <b>Saved themes</b> keeps the ones you name.</li>
                         <li><b>Export</b> gives you a code to back up or share; <b>Import</b> restores it.</li>
                     </ul>
                 </div>
@@ -106,7 +106,7 @@
                 <div class="tbc-card"><h3>Cards &amp; posters</h3><p>Corner radius (separately for wide tiles), spacing, hover zoom or glow, borders, shadows, dimmed watched items, badge and progress-bar colours, title styling.</p></div>
                 <div class="tbc-card"><h3>Details pages</h3><p>Banner darkness and blur, title size, accent or solid Play buttons, and hiding any button, line or section (cast, similar, extras…).</p></div>
                 <div class="tbc-card"><h3>Home, lists &amp; player</h3><p>Home row titles and spacing, the My Media row, episode descriptions and thumbnail size, player accent colours and subtitle style and size.</p></div>
-                <div class="tbc-card"><h3>Login, night mode &amp; users</h3><p>Login background, blur, logo and welcome text; automatic dimming at night; and optional <b>personal themes</b> each user can pick from their menu (<b>My Theme</b>).</p></div>
+                <div class="tbc-card"><h3>Login, night mode &amp; users</h3><p>Login background, blur, logo and welcome text; automatic dimming at night; optional <b>personal themes</b> each user can pick from their menu (<b>My Theme</b>); and a yearly <b>schedule</b>.</p></div>
             </div>
 
             <!-- Details -->
@@ -114,7 +114,7 @@
             <details>
                 <summary>How the theme reaches every device</summary>
                 <p>In browsers, the plugin adds the theme and the editor to the web client through the <b>File Transformation</b> plugin (required). Saving also writes the theme into a marked block at the top of <b>Dashboard &gt; General &gt; Custom CSS</b>, because the TV apps (Samsung Tizen, LG webOS) carry their own copy of the web client and only receive Custom CSS. Anything else you keep in Custom CSS is left untouched.</p>
-                <p>After a plugin update, the saved theme and the Custom CSS copy are rebuilt automatically the first time an administrator opens the web client, so new fixes reach the TV apps too.</p>
+                <p>The server rebuilds the theme and the Custom CSS copy when it starts after a plugin update, and when a scheduled theme begins or ends, so TV apps follow along.</p>
             </details>
             <details>
                 <summary>TV and mobile apps</summary>
@@ -131,8 +131,8 @@
                     <li><b>No "Theme Editor" in the menu:</b> it's for administrators only. Check the status above: "Theme added to the web client" must be green. If not, make sure File Transformation is installed and enabled, then restart Jellyfin.</li>
                     <li><b>Changes don't show:</b> clear the browser's site data for Jellyfin (F12 &gt; Application &gt; Clear site data) and reload.</li>
                     <li><b>A page looks blank or broken:</b> open the Theme Editor and click <b>Diagnostics</b>. It checks the page scripts aren't damaged and that everything is up to date.</li>
-                    <li><b>TV looks different to the browser:</b> open the editor and click <b>Save &amp; Reload</b> to refresh the Custom CSS copy, then fully close and reopen the TV app (TVs often just resume it and keep the old theme).</li>
-                    <li><b>Start over:</b> in the editor click <b>Reset</b>, then <b>Save &amp; Reload</b>.</li>
+                    <li><b>TV looks different to the browser:</b> check "TV apps covered" above, then fully close and reopen the TV app (TVs often just resume it and keep the old theme).</li>
+                    <li><b>Start over:</b> in the editor click <b>Reset all</b>, then <b>Save for everyone</b>.</li>
                 </ul>
             </details>
 
@@ -140,6 +140,54 @@
             <div class="tbc-section-title">What's new</div>
             <div class="tbc-changelog">
                 <details open>
+                    <summary>1.3.0 <span class="tbc-date">30 Dec 2026</span></summary>
+                    <ul>
+                        <li><b>New editor layout:</b> a slim panel beside the page, so you edit the real page instead of a small mock-up. On phones it is a sheet over the lower half of the screen.</li>
+                        <li><b>Phone and TV previews</b> show your actual Jellyfin at that size and layout.</li>
+                        <li><b>Saved themes:</b> keep several, share the ones you like with your users in <b>My Theme</b>, and go back to any of your last 15 saves.</li>
+                        <li><b>Schedule:</b> show a theme between two dates every year, such as Christmas or Halloween. It switches by itself, TV apps included.</li>
+                        <li>The live preview now also shows options being turned <b>off</b>; before, the saved theme stayed on underneath.</li>
+                        <li>Personal themes no longer pick up parts of the server's theme.</li>
+                        <li><b>Hide Titles Under Cards</b> and <b>titles on the poster</b> now work on ordinary posters too, and hiding titles no longer hides the names of users on the login page.</li>
+                        <li>The progress bar and played tick follow your accent colour unless you pick their colours yourself.</li>
+                        <li><b>More realistic presets:</b> Netflix, Disney+ and Apple TV+ are rebuilt to look like the real apps, and Prime Video, HBO Max and Hulu are new. What they use is also available as options: a large hero banner, a wide Play button with its name, text-only page names, hover frame colour, bright titles and plain links.</li>
+                        <li>Details pages use your page colour below the banner instead of Jellyfin's grey, and <b>Banner Darkness</b> and <b>Banner Blur</b> work on desktop again.</li>
+                        <li>Every option has its own reset, sliders have a number you can type, and saving no longer reloads the page.</li>
+                        <li>The server builds the theme itself, so updates take effect when it restarts. Pages load a much smaller script; the editor is only downloaded when you open it.</li>
+                        <li>The status above recovers by itself once the script is back on the page.</li>
+                    </ul>
+                </details>
+                <details>
+                    <summary>1.2.19 <span class="tbc-date">30 Dec 2026</span></summary>
+                    <ul>
+                        <li>Saved values are shown as plain text on this page, and error details are no longer written into the theme's CSS.</li>
+                    </ul>
+                </details>
+                <details>
+                    <summary>1.2.18 <span class="tbc-date">1 Dec 2026</span></summary>
+                    <ul>
+                        <li>Faster page loads: browsers keep the script and theme until they change.</li>
+                    </ul>
+                </details>
+                <details>
+                    <summary>1.2.17 <span class="tbc-date">30 Nov 2026</span></summary>
+                    <ul>
+                        <li>The Seasonal Picks banner keeps its own look.</li>
+                    </ul>
+                </details>
+                <details>
+                    <summary>1.2.16 <span class="tbc-date">9 Nov 2026</span></summary>
+                    <ul>
+                        <li>TV apps: the solid Play button only fills when it is selected.</li>
+                    </ul>
+                </details>
+                <details>
+                    <summary>1.2.15 <span class="tbc-date">27 Oct 2026</span></summary>
+                    <ul>
+                        <li>Featured Next Up: better spacing, and an option for its size.</li>
+                    </ul>
+                </details>
+                <details>
                     <summary>1.2.14 <span class="tbc-date">16 Oct 2026</span></summary>
                     <ul>
                         <li>The status above shows the attempt that actually added the script (it said "attempt 60" when the first one worked), and no longer shows an error from the copies of File Transformation that were left over at startup once one has accepted.</li>
@@ -319,8 +367,8 @@
                     banner.innerHTML = '<b>The Theme Editor and the script features aren\'t loading.</b> The theme itself still shows (through Custom CSS), but the Theme Editor menu entry, the transparent top bar, night mode and the per-title accent need the script. ' + startup;
                     status.innerHTML =
                         check(injected, 'Theme added to the web client', (injected ? 'File Transformation is adding the theme and editor to every page. ' : 'Not found in index.html. ') + startup) +
-                        check(saved, 'Theme saved', saved ? Math.round(css.length / 1024) + ' KB of theme styles.' : 'Nothing saved yet. Open the editor and click Save & Reload.') +
-                        check(!saved || upToDate, 'Built by this version', upToDate ? 'The saved theme matches v' + esc(version) + '.' : saved ? 'Built by ' + esc(info.cssVersion || 'an older version') + '. It rebuilds the next time an admin opens the web client.' : 'Not saved yet.') +
+                        check(saved, 'Theme saved', saved ? Math.round(css.length / 1024) + ' KB of theme styles.' : 'Nothing saved yet. Open the editor and click Save for everyone.') +
+                        check(!saved || upToDate, 'Built by this version', upToDate ? 'The saved theme matches v' + esc(version) + '.' : saved ? 'Built by ' + esc(info.cssVersion || 'an older version') + '. The server rebuilds it when it starts: restart Jellyfin, then check its log if this stays.' : 'Not saved yet.') +
                         check(tvCopy, 'TV apps covered', tvCopy ? 'A copy is in Dashboard > General > Custom CSS.' : 'No copy in Custom CSS yet. Save the theme once.');
 
                     // Summary of the current theme.

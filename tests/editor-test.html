@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- Automated checks for Web/editor.js. Run with tests/run-tests.ps1 (headless Chrome), or open in Chrome
-     directly (needs --allow-file-access-from-files for nothing; it only loads ../Web/editor.js). -->
+<!-- Automated checks for the scripts in Web/. Run with tests/run-tests.ps1 (headless Chrome). It joins the files the way
+     the server does, from the lists in Engine/WebAssets.cs, so it needs --allow-file-access-from-files. -->
 <html><head><meta charset="utf-8"><title>Theme Builder tests</title></head>
 <body style="background:#111;color:#ddd;font-family:monospace">
 <pre id="out"></pre>
@@ -17,23 +17,45 @@
     // Minimal stand-ins for the Jellyfin web client globals editor.js uses.
     window.__TB_TEST__ = true;
     const savedSettings = { AccentColor: '#e50914', EnableOledBlack: true, HideAlphaPicker: true };
+    const calls = [];
+    let failNext = false;
+    let serverLibrary = { version: 'test', settings: savedSettings, themes: [{ id: 'a1', name: 'Mine <b>', shared: false, settings: { AccentColor: '#abcdef' } }], schedule: [], history: [], active: null };
+    window.alerts = [];
+    window.fetch = () => Promise.resolve({ json: () => Promise.resolve({ settings: savedSettings, themes: [] }) });
     window.ApiClient = {
         getCurrentUserId: () => 'u1',
         getCurrentUser: () => Promise.resolve({ Policy: { IsAdministrator: true } }),
         getUrl: (p) => p,
-        getPluginConfiguration: () => Promise.resolve({ SettingsJson: JSON.stringify(savedSettings), PreviousSettingsJson: JSON.stringify({ AccentColor: '#123456' }), CssVersion: 'old', GeneratedCss: '' }),
-        updatePluginConfiguration: () => Promise.resolve(),
-        getNamedConfiguration: () => Promise.resolve({ CustomCss: '' }),
-        updateNamedConfiguration: () => Promise.resolve()
+        ajax: (o) => {
+            calls.push(o);
+            if (failNext) { failNext = false; return Promise.reject({ status: 500 }); }
+            if (/save$/.test(o.url)) serverLibrary = Object.assign({}, serverLibrary, { settings: JSON.parse(o.data).settings });
+            return Promise.resolve(serverLibrary);
+        }
     };
-    window.Dashboard = { showLoadingMsg() {}, hideLoadingMsg() {}, alert() {} };
+    window.Dashboard = { showLoadingMsg() {}, hideLoadingMsg() {}, alert(m) { alerts.push(m); } };
 </script>
-<script src="../Web/editor.js"></script>
+<script>
+    const readFile = (path) => { const x = new XMLHttpRequest(); x.open('GET', path, false); x.send(); return x.responseText.replace(/\r/g, ''); };
+    const assets = readFile('../Engine/WebAssets.cs');
+    const parts = (name) => [...assets.match(new RegExp(name + ' = [^;]*;'))[0].matchAll(/"([^"]+\.js)"/g)].map(m => m[1]);
+    const run = (names) => {
+        const tag = document.createElement('script');
+        tag.textContent = '(function () {\n' + names.map(n => readFile('../Web/' + (n === 'runtime.js' ? n : n.replace('.', '/')))).join('\n') + '\n})();';
+        document.head.appendChild(tag);
+    };
+    const runtimeParts = parts('RuntimeParts'), editorParts = parts('ThemeParts').concat(parts('EditorParts'));
+    run(runtimeParts);
+    run(editorParts);
+    const panelCss = document.createElement('style');
+    panelCss.textContent = readFile('../Web/editor/editor.css');
+    document.head.appendChild(panelCss);
+</script>
 <script src="fixtures/jellyfin-web-10.10-focus.js"></script>
 <script>
 (async function () {
-    const T = window.__ThemeBuilderTest;
-    check('editor.js loads and exposes test hooks', !!T);
+    const R = window.__TBRuntime, T = Object.assign({ paletteFromImage: window.ThemeBuilder.paletteFromImage }, R, window.__ThemeBuilderTest);
+    check('the scripts load and expose test hooks', !!R && !!window.__ThemeBuilderTest);
     if (!T) { log('RESULT: ' + passed + ' passed, ' + failed + ' failed'); return; }
     const $ = (id) => document.getElementById(id);
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -237,24 +259,6 @@
         host.remove();
     })();
 
-    // Custom CSS copy (TV apps): the admin's own CSS is kept, and their @import lines stay first so browsers still load them.
-    (() => {
-        const M = T.mergeBrandingCss, S = T.BRAND_START, E = T.BRAND_END;
-        const own = "/* my theme */\n@import url('https://cdn.example.com/elegantfin.css');\n.x { color: red; }\n@import \"https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap\" screen;";
-        const out = M(own, '.theme { color: blue; }');
-        check('Custom CSS: own @import lines come before the theme', out.indexOf('elegantfin') < out.indexOf(S) && out.indexOf('family=Inter:wght@400;700') < out.indexOf(S), out);
-        check('Custom CSS: own rules and comments kept after the theme', out.indexOf('.x { color: red; }') > out.indexOf(E) && out.indexOf('/* my theme */') > out.indexOf(E));
-        check('Custom CSS: nothing but the @imports before the theme', out.slice(0, out.indexOf(S)) === "@import url('https://cdn.example.com/elegantfin.css');\n@import \"https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap\" screen;\n\n", JSON.stringify(out.slice(0, out.indexOf(S))));
-        check('Custom CSS: saving again changes nothing', M(out, '.theme { color: blue; }') === out);
-        const again = M(out, '.theme { color: green; }');
-        check('Custom CSS: a new save replaces the block, not adds one', again.split(S).length === 2 && again.indexOf('color: blue') === -1 && again.indexOf('color: green') !== -1);
-        const commented = M('/* @import url(old.css); */\n.y { top: 0; }', '.t {}');
-        check('Custom CSS: an @import inside a comment stays in the comment', commented.indexOf('/* @import url(old.css); */') > commented.indexOf(E));
-        check('Custom CSS: old manual style.css import removed', M("@import url('/ThemeBuilder/style.css');\n.z {}", '.t {}').indexOf('/ThemeBuilder/style.css') === -1);
-        const stray = M(E + '\n.a {}\n' + S + '\n.old {}\n' + E, '.t {}');
-        check('Custom CSS: a stray end marker before the block doesn\'t duplicate it', stray.split(S).length === 2 && stray.indexOf('.old {}') === -1, stray);
-    })();
-
     // Typed-in URLs and font names can't break their rule.
     (() => {
         const rulesOf = (o) => { const sh = new CSSStyleSheet(); sh.replaceSync(T.buildCss(Object.assign(T.defaultValues(), o)).replace(/@import[^\n]*\n/g, '')); return [...sh.cssRules].map(r => r.cssText).join('\n'); };
@@ -268,7 +272,7 @@
     // Card buttons: the played tick and favourite heart keep their own colours over the general icon colour.
     (() => {
         const st = document.createElement('style');
-        st.textContent = T.buildCss(Object.assign(T.defaultValues(), { CardButtonColor: '#ffffff', CardButtonPlayedColor: '#00ff00', CardButtonFavoriteColor: '#ff0000' }));
+        st.textContent = T.buildCss(Object.assign(T.defaultValues(), { LinkPlayedToAccent: false, CardButtonColor: '#ffffff', CardButtonPlayedColor: '#00ff00', CardButtonFavoriteColor: '#ff0000' }));
         const host = document.createElement('div');
         host.innerHTML = '<div class="card"><div class="cardOverlayContainer"><button class="cardOverlayButton"><span class="material-icons cardOverlayButtonIcon check playstatebutton-icon-played"></span></button>'
             + '<button class="cardOverlayButton"><span class="material-icons cardOverlayButtonIcon favorite ratingbutton-icon-withrating"></span></button>'
@@ -733,29 +737,109 @@
     check('artwork palette finds the dominant vivid colour', pal.length > 0 && ph > 0.55 && ph < 0.7, JSON.stringify(pal));
 
     // ---- Personal themes ----
-    T.setServerSettings({ AccentColor: '#00ff00', HideAlphaPicker: true, CardBorderWidth: '4', EnableHoverGlow: true, CustomFontFamily: 'Lobster' });
-    const nord = T.themeSettingsFor('Nord'), netflix = T.themeSettingsFor('Netflix Red');
+    const server = T.normaliseSettings({ AccentColor: '#00ff00', HideAlphaPicker: true, CardBorderWidth: '4', EnableHoverGlow: true, CustomFontFamily: 'Lobster' });
+    const personal = (name, base) => T.personalSettings(T.PRESETS[name], base || server);
+    const nord = personal('Nord'), netflix = personal('Netflix Red');
     check('personal preset replaces the server style (borders, glow, font)', netflix.CardBorderWidth === '0' && netflix.EnableHoverGlow === false && netflix.CustomFontFamily === 'Inter' && nord.CardBorderWidth === '1', JSON.stringify({ b: netflix.CardBorderWidth, g: netflix.EnableHoverGlow, f: netflix.CustomFontFamily }));
     check('every styled preset sets its own font, corners, borders and glow', Object.keys(T.PRESETS).filter(k => k !== 'Jellyfin Default')
-        .every(k => ['BorderRadius', 'CardBorderWidth', 'EnableHoverGlow', 'EnableHoverZoom'].every(f => T.PRESETS[k][f] !== undefined)),
-        Object.keys(T.PRESETS).filter(k => k !== 'Jellyfin Default' && ['BorderRadius', 'CardBorderWidth', 'EnableHoverGlow', 'EnableHoverZoom'].some(f => T.PRESETS[k][f] === undefined)).join(', '));
-    check('personal preset keeps the server layout options', T.themeSettingsFor('Nord').HideAlphaPicker === true && T.themeSettingsFor('Nord').AccentColor === '#88c0d0');
-    T.setServerSettings({ TvPlainBackground: true, AppBackgroundUrl: 'https://example.com/a.jpg' });
-    check('personal preset keeps the plain TV background', T.themeSettingsFor('Nord').TvPlainBackground === true && T.themeSettingsFor('Nord').AppBackgroundUrl === '');
-    T.setServerSettings({ AccentColor: '#00ff00', HideAlphaPicker: true, CardBorderWidth: '4', EnableHoverGlow: true, CustomFontFamily: 'Lobster' });
-    check('"Jellyfin Default" personal theme is plain defaults', T.themeSettingsFor('Jellyfin Default').HideAlphaPicker === false);
+        .every(k => ['BorderRadius', 'CardBorderWidth', 'EnableHoverGlow', 'EnableHoverZoom'].every(f => T.PRESETS[k][f] !== undefined)));
+    check('personal preset keeps the server layout options', nord.HideAlphaPicker === true && nord.AccentColor === '#88c0d0');
+    const plain = personal('Nord', T.normaliseSettings({ TvPlainBackground: true, AppBackgroundUrl: 'https://example.com/a.jpg' }));
+    check('personal preset keeps the plain TV background', plain.TvPlainBackground === true && plain.AppBackgroundUrl === '');
+    check('"Jellyfin Default" personal theme is plain defaults', personal('Jellyfin Default').HideAlphaPicker === false);
+    check('personal choices stored before 1.3 still work', R.asRef('Nord') === 'preset:Nord' && R.asRef('theme:x') === 'theme:x' && R.asRef('') === null);
+
+    // Settings from an import or an older version: wrong types and anything that could escape its CSS rule fall back.
+    (() => {
+        const n = T.normaliseSettings({ AccentColor: 'red;} body{display:none', BorderRadius: '99', CardBorderWidth: 'x', HideGenres: 'true', PosterSize: 'nope', Unknown: 1 });
+        const d = T.defaultValues();
+        check('unsafe or wrong values fall back', n.AccentColor === d.AccentColor && Number(n.BorderRadius) <= Number(T.optionById.BorderRadius.max) && n.CardBorderWidth === d.CardBorderWidth && n.PosterSize === d.PosterSize && n.Unknown === undefined, JSON.stringify([n.AccentColor, n.BorderRadius, n.CardBorderWidth, n.PosterSize]));
+        check('older themes: an untouched blue progress bar follows the accent, a chosen colour stays', T.normaliseSettings({ AccentColor: '#ff0000' }).LinkProgressToAccent === true && T.normaliseSettings({ AccentColor: '#ff0000', ProgressTrackerColor: '#00ff00' }).LinkProgressToAccent === false);
+    })();
+
+    // Ordinary posters keep their title lines straight in the card box, without a .cardFooter.
+    (() => {
+        const st = document.createElement('style'), host = document.createElement('div');
+        host.style.fontSize = '10px';
+        host.innerHTML = '<div class="card" style="width:150px"><div class="cardBox cardBox-bottompadded"><div class="cardScalable" style="height:200px"></div><div class="cardText cardText-first">Title</div><div class="cardText cardText-secondary">2020</div></div></div>'
+            + '<div class="card"><div class="cardBox visualCardBox"><div class="cardFooter visualCardBox-cardFooter">User</div></div></div>';
+        document.head.appendChild(st); document.body.appendChild(host);
+        const image = host.querySelector('.cardScalable'), [first, second] = host.querySelectorAll('.cardText');
+        const box = (e) => e.getBoundingClientRect();
+        st.textContent = T.buildCss(Object.assign(T.defaultValues(), { HideCardTitles: true }));
+        check('Hide titles works on posters without a .cardFooter', first.offsetHeight === 0 && second.offsetHeight === 0);
+        check('Hide titles leaves user and server tiles their names', host.querySelector('.visualCardBox-cardFooter').offsetHeight > 0);
+        st.textContent = T.buildCss(T.defaultValues());
+        check('titles sit below the poster by default', box(first).top >= box(image).bottom - 1);
+        st.textContent = T.buildCss(Object.assign(T.defaultValues(), { CardTitlePosition: 'overlay' }));
+        check('titles on the poster: both lines inside the image, in order', box(second).bottom <= box(image).bottom + 1 && box(first).top > box(image).top && box(first).bottom <= box(second).top + 1 && Math.round(box(image).height) === 200,
+            [box(image).height, box(first).top, box(second).top, box(second).bottom, box(image).bottom].join(' '));
+        st.remove(); host.remove();
+    })();
+
+    // Building blocks of the streaming presets, on the details page's real markup.
+    (() => {
+        const st = document.createElement('style'), host = document.createElement('div');
+        host.innerHTML = '<div class="itemDetailPage noBackdropTransparency"><div class="itemBackdrop"></div><div class="detailPageWrapperContainer"><div class="detailRibbon"><div class="mainDetailButtons">'
+            + '<button class="btnPlay detailButton emby-button" title="Resume"><span class="material-icons"></span></button><button class="btnReplay detailButton emby-button" title="Play"><span class="material-icons"></span></button></div></div>'
+            + '<div class="itemDetailsGroup"><a class="button-link">Studio</a></div></div></div>';
+        document.head.appendChild(st); document.body.appendChild(host);
+        document.documentElement.classList.add('layout-desktop');
+        const [play, replay] = host.querySelectorAll('button'), css = (e, p) => getComputedStyle(e, p);
+        const use = (o) => { st.textContent = T.buildCss(T.normaliseSettings(o)); };
+        use({ BackgroundColor: '#1a1d29' });
+        check('details page below the banner has the page colour', css(host.querySelector('.detailPageWrapperContainer')).backgroundColor === 'rgb(26, 29, 41)', css(host.querySelector('.detailPageWrapperContainer')).backgroundColor);
+        use(T.PRESETS['Netflix Red']);
+        check('Netflix: white Play button with its translated name', css(play).backgroundColor === 'rgb(255, 255, 255)' && css(play).color === 'rgb(0, 0, 0)' && ['"Resume"', 'attr(title)'].includes(css(play, '::after').content), css(play).backgroundColor + css(play, '::after').content);
+        check('Netflix: "from the beginning" stays a quiet round icon', css(replay).backgroundColor !== 'rgb(255, 255, 255)' && css(replay, '::after').content === 'none');
+        check('Netflix: links are not red', css(host.querySelector('a')).color !== 'rgb(229, 9, 20)', css(host.querySelector('a')).color);
+        check('hero banner is taller', host.querySelector('.itemBackdrop').offsetHeight > innerHeight * 0.65);
+        play.classList.add('show-focus');
+        const idle = css(play).backgroundColor; play.focus();
+        check('TV: white Play is an outline until it has focus', idle !== 'rgb(255, 255, 255)' && css(play).backgroundColor === 'rgb(255, 255, 255)', idle);
+        document.documentElement.classList.remove('layout-desktop');
+        st.remove(); host.remove();
+        const mine = T.personalSettings(T.PRESETS['Disney+'], T.defaultValues());
+        check('a personal preset keeps its own hidden parts', mine.HideDetailPoster && mine.HideCardTitles && mine.HideNavIcons);
+        check('Disney+: the hover frame is white, not blue', /border: 3px solid #f9f9f9/.test(T.buildCss(T.normaliseSettings(T.PRESETS['Disney+']))));
+    })();
+
+    // ---- One theme at a time (runtime) ----
+    (() => {
+        const custom = document.createElement('style');
+        custom.textContent = '.own-a { color: rgb(1, 2, 3); }\n/* ThemeBuilder:start (x) */\n.themed { display: none; }\n/* ThemeBuilder:end */\n.own-b { color: rgb(4, 5, 6); }';
+        const host = document.createElement('div');
+        host.innerHTML = '<p class="themed">x</p><p class="own-a">x</p><p class="own-b">x</p>';
+        document.body.appendChild(custom); document.body.appendChild(host);
+        const shown = () => getComputedStyle(host.querySelector('.themed')).display !== 'none';
+        const own = () => getComputedStyle(host.querySelector('.own-a')).color === 'rgb(1, 2, 3)' && getComputedStyle(host.querySelector('.own-b')).color === 'rgb(4, 5, 6)';
+        check('the saved theme applies', !shown() && own());
+        window.ThemeBuilder.setLive('.x { color: red; }');
+        check('live preview: something the saved theme hides can be shown again', shown());
+        check('live preview: the admin\'s own Custom CSS still applies', own());
+        window.ThemeBuilder.setLive(null);
+        check('closing the preview brings the saved theme back', !shown() && own() && !document.getElementById('tb-own-css'));
+        custom.remove(); host.remove();
+    })();
 
     // ---- Editor panel ----
-    T.openPanel();
+    failNext = true;
+    await T.openPanel();
+    check('panel stays shut when the saved theme can\'t be loaded (saving would replace it with defaults)', !$('tb-live-panel').classList.contains('tb-open') && alerts.length === 1);
+    check('a closed panel can\'t take keyboard focus', getComputedStyle($('tb-live-panel')).visibility === 'hidden');
+    await T.openPanel();
     await sleep(300);
-    check('panel opens', !!$('tb-live-panel') && $('tb-live-panel').style.transform === 'none');
+    check('panel opens', $('tb-live-panel').classList.contains('tb-open') && getComputedStyle($('tb-live-panel')).visibility === 'visible' && document.documentElement.classList.contains('tb-docked'));
+    const unnamed = [...document.querySelectorAll('#tb-live-panel input, #tb-live-panel select, #tb-live-panel textarea')].filter(e => !e.getAttribute('aria-label') && !(e.labels && e.labels.length)).map(e => e.id);
+    check('every input has a label', !unnamed.length, unnamed.join(', '));
+    const nameless = [...document.querySelectorAll('#tb-live-panel button')].filter(e => !e.closest('[aria-hidden]') && !e.textContent.trim() && !e.getAttribute('aria-label')).map(e => e.id);
+    check('every button has a name', nameless.every(x => ['tb_essentials_btn', 'tb_confirm_ok'].includes(x)), nameless.join(', '));
     $('tb_more_btn').click();
     check('More menu opens', $('tb_more_menu').classList.contains('tb-open'));
     $('tb_search').click();
     check('More menu closes on an outside click', !$('tb_more_menu').classList.contains('tb-open'));
-    check('toolbar is two rows of equal-height controls', document.querySelectorAll('#tb_tools > .tb-tools-row').length === 2 && new Set([...document.querySelectorAll('#tb_tools .tb-ctl, #tb_tools .tb-seg, #tb_tools .tb-switch, #tb_more_btn')].map(e => e.offsetHeight)).size === 1);
     check('saved settings load into the editor', $('tb_AccentColor').value === '#e50914' && $('tb_EnableOledBlack').checked);
-    check('hex box mirrors the picker', document.querySelector('.tb-hex[data-for="AccentColor"]').value === '#e50914');
+    check('hex box mirrors the picker', $('tb_num_AccentColor').value === '#e50914');
     check('changed markers', document.querySelector('.tb-field[data-id="AccentColor"]').classList.contains('tb-changed') && !document.querySelector('.tb-field[data-id="BorderRadius"]').classList.contains('tb-changed'));
 
     $('tb_search').value = 'letter'; fire($('tb_search'));
@@ -781,18 +865,18 @@
         $('tb_search').blur(); trap.remove();
     })();
 
-    // Phones (this test window is narrower than 820px): typing makes room, text boxes are 16px and selectable.
+    // Phones (this test window is narrower than 1000px): typing makes room, text boxes are 16px and selectable.
     (() => {
         const panelEl = $('tb-live-panel');
-        const narrow = window.matchMedia('(max-width: 820px)').matches;
+        const narrow = window.matchMedia('(max-width: 999px)').matches;
         $('tb_search').focus();
         const typing = panelEl.classList.contains('tb-typing');
-        const hidden = getComputedStyle($('tb_pv_col')).display === 'none' && getComputedStyle($('tb_footer')).display === 'none';
-        check('phone: focusing search hides preview and Save bar', typing && (!narrow || hidden), 'narrow=' + narrow + ' typing=' + typing + ' hidden=' + hidden);
+        const hidden = getComputedStyle($('tb_footer')).display === 'none' && Math.abs(panelEl.offsetHeight - window.visualViewport.height) < 2;
+        check('phone: typing uses the whole visible screen, without the Save bar', typing && (!narrow || hidden), 'narrow=' + narrow + ' typing=' + typing + ' hidden=' + hidden);
         const cs = getComputedStyle($('tb_search'));
         check('phone: search box is 16px (no iPhone zoom) and selectable', (!narrow || cs.fontSize === '16px') && cs.userSelect !== 'none', cs.fontSize + ' ' + cs.userSelect);
         $('tb_search').blur();
-        check('phone: preview and Save bar come back after typing', !panelEl.classList.contains('tb-typing') && getComputedStyle($('tb_pv_col')).display !== 'none');
+        check('phone: the half-height sheet comes back after typing', !panelEl.classList.contains('tb-typing') && getComputedStyle($('tb_footer')).display !== 'none');
         document.documentElement.classList.add('layout-mobile');
         document.documentElement.style.userSelect = 'none';
         check('phone layout (user-select: none on the page): search box still selectable', getComputedStyle($('tb_search')).userSelect !== 'none');
@@ -805,7 +889,6 @@
         cbTarget.querySelector('span').click();
         check('tapping a tick box label toggles it', cb.checked !== before);
         cbTarget.querySelector('span').click();
-        check('panel follows the visible screen height', !window.visualViewport || panelEl.style.height === window.visualViewport.height + 'px', panelEl.style.height);
     })();
 
     $('tb_changed_only').checked = true; fire($('tb_changed_only'), 'change');
@@ -814,7 +897,7 @@
     $('tb_changed_only').checked = false; fire($('tb_changed_only'), 'change');
 
     // Hex box -> picker.
-    const hex = document.querySelector('.tb-hex[data-for="AccentColor"]');
+    const hex = $('tb_num_AccentColor');
     hex.value = '#336699'; fire(hex);
     check('typing a hex colour updates the picker and preview', $('tb_AccentColor').value === '#336699' && $('tb-live-styles').textContent.indexOf('#336699') !== -1);
 
@@ -828,6 +911,18 @@
     $('tb_redo_btn').click();
     check('redo re-applies it', $('tb_BorderRadius').value === '1', $('tb_BorderRadius').value);
 
+    // Typed numbers, and one option's own reset.
+    const num = $('tb_num_BorderRadius');
+    num.value = '0.6'; fire(num);
+    check('typing a number moves the slider', $('tb_BorderRadius').value === '0.6');
+    num.value = '999'; fire(num);
+    check('an out-of-range number is ignored', $('tb_BorderRadius').value === '0.6');
+    num.dispatchEvent(new Event('blur'));
+    check('leaving the box shows the value in effect', num.value === '0.6');
+    document.querySelector('[data-reset="BorderRadius"]').click();
+    check('one option can be reset by itself', $('tb_BorderRadius').value === T.optionById.BorderRadius.default && $('tb_AccentColor').value === '#336699');
+    $('tb_BorderRadius').value = '1'; fire($('tb_BorderRadius'));
+
     // Section reset (Colours is section 0).
     document.querySelector('.tb-sec-reset[data-sec="0"]').click();
     check('reset section restores that section only', $('tb_AccentColor').value === '#00a4dc' && $('tb_BorderRadius').value === '1');
@@ -839,12 +934,14 @@
     toggle.click();
 
     // Presets.
-    $('tb_preset').value = 'Nord'; fire($('tb_preset'), 'change');
+    $('tb_preset').value = 'preset:Nord'; fire($('tb_preset'), 'change');
     check('preset applies', $('tb_AccentColor').value === '#88c0d0');
 
-    // Previous save.
-    $('tb_previous_btn').click();
-    check('"Previous save" loads the settings from before the last save', $('tb_AccentColor').value === '#123456');
+    $('tb_preset').value = 'theme:a1'; fire($('tb_preset'), 'change');
+    check('a saved theme applies the same way', $('tb_AccentColor').value === '#abcdef');
+    $('tb_library_btn').click();
+    check('library lists saved themes, with their names as text', $('tb_library').style.display === 'flex' && $('tb_library_body').textContent.includes('Mine <b>'));
+    $('tb_library').style.display = 'none';
 
     // Export / import round trip.
     $('tb_export_btn').click();
@@ -855,12 +952,26 @@
     $('tb_code_text').value = 'not a theme'; $('tb_code_apply').click();
     check('import rejects junk', $('tb_code').style.display === 'flex' && /doesn't look like/.test($('tb_code_msg').textContent));
     $('tb_code_text').value = code; $('tb_code_apply').click();
-    check('import restores an exported theme', $('tb_AccentColor').value === '#123456');
+    check('import restores an exported theme', $('tb_AccentColor').value === '#abcdef');
 
-    // Preview modes.
+    // Saving: sends the settings, no page reload, nothing left unsaved.
+    await sleep(450);
+    $('tb_save_btn').click();
+    await sleep(100);
+    const sent = calls[calls.length - 1];
+    check('Save sends the settings', /ThemeBuilder\/save$/.test(sent.url) && JSON.parse(sent.data).settings.AccentColor === '#abcdef');
+    check('after saving there is nothing left to save', $('tb_save_btn').disabled && /Saved/.test($('tb_toast').textContent), $('tb_toast').textContent);
+    $('tb_BorderRadius').value = '0.8'; fire($('tb_BorderRadius'));
+    failNext = true;
+    $('tb_save_btn').click();
+    await sleep(100);
+    check('a failed save says so and keeps the changes', /failed/.test($('tb_toast').textContent) && !$('tb_save_btn').disabled && $('tb_BorderRadius').value === '0.8', $('tb_toast').textContent);
+
+    // Preview frames (the frame itself can't load a web client here).
     document.querySelector('.tb-pv-mode[data-mode="phone"]').click();
-    check('phone preview narrows the preview', $('tb_pv_page').style.width === '230px');
-    document.querySelector('.tb-pv-mode[data-mode="desktop"]').click();
+    check('phone preview opens a phone-sized frame', !!$('tb-stage') && $('tb-stage').querySelector('iframe').style.width === '390px' && /tbframe=phone/.test($('tb-stage').querySelector('iframe').src));
+    document.querySelector('.tb-pv-mode[data-mode="page"]').click();
+    check('"This page" closes the frame', !$('tb-stage'));
 
     // Greyed-out options: they say what they need, and come back when it's set.
     const row = (id) => document.querySelector(`.tb-field[data-id="${id}"]`);
@@ -871,7 +982,7 @@
     check('they come back when what they need is set', !row('GlowSize').classList.contains('tb-inactive') && $('tb_hint_GlowSize').textContent === '');
     setVal('BgGradient', 'radial');
     check('gradient angle is greyed for a radial gradient, position is not', row('BgGradientAngle').classList.contains('tb-inactive') && !row('BgGradientPosition').classList.contains('tb-inactive'));
-    check('every dependency names a real option', Object.keys(T.DEPENDS).every(id => !!row(id)) && Object.keys(T.DEVICES).every(id => !!row(id)), Object.keys(T.DEPENDS).concat(Object.keys(T.DEVICES)).filter(id => !row(id)).join(', '));
+    check('every dependency names a real option', T.fields.every(f => !f.needs || !!T.optionById[f.needs.id]));
 
     // Device badges, and options greyed out for the device being previewed.
     check('device badge on options that don\'t work everywhere', !!row('HeaderTransparentTop').querySelector('.tb-dev') && /not on TV apps/.test(row('HeaderTransparentTop').querySelector('.tb-dev').title), row('HeaderTransparentTop').innerHTML.slice(0, 200));
@@ -896,7 +1007,7 @@
         && getComputedStyle(plays[1]).backgroundColor === 'rgb(229, 9, 20)', getComputedStyle(plays[0]).backgroundColor + ' -> ' + getComputedStyle(plays[1]).backgroundColor);
     check('TV preview would show an accent-on-accent focus bug', /#tb_pv_tvfocus \.emby-button\.show-focus\.tb-pf/.test(T.tvFocusCss('html .emby-button.show-focus:focus { background-color: #e50914 !important; }'))
         && T.tvFocusCss('@media (hover: hover) { .emby-button:hover { color: red; } } html:not(.layout-tv) .raised:focus { color: red; }') === '');
-    document.querySelector('.tb-pv-mode[data-mode="desktop"]').click();
+    document.querySelector('.tb-pv-mode[data-mode="page"]').click();
     check('TV focus strip hides outside the TV preview', strip.style.display === 'none');
 
     // Click the page to find its options.
@@ -980,8 +1091,9 @@
     // Unsaved-changes guard.
     $('tb_close_btn').click();
     check('closing with unsaved changes asks first', $('tb_confirm').style.display === 'flex');
-    $('tb_confirm_discard').click();
-    check('discard closes and drops the live preview', $('tb-live-panel').style.transform !== 'none' && !$('tb-live-styles'));
+    $('tb_confirm_ok').click();
+    await sleep(50);
+    check('discard closes and drops the live preview', !$('tb-live-panel').classList.contains('tb-open') && !$('tb-live-styles') && !document.documentElement.classList.contains('tb-docked'));
 
     log('RESULT: ' + passed + ' passed, ' + failed + ' failed');
 })().catch(e => { failed++; log('FAIL test run crashed: ' + e.message + '\n' + e.stack); log('RESULT: ' + passed + ' passed, ' + failed + ' failed'); });

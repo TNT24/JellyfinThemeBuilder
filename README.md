@@ -2,7 +2,7 @@
 
 <h1 align="center">Theme Builder for Jellyfin</h1>
 
-Restyle Jellyfin without writing CSS. Theme Builder adds a **Theme Editor** to the web client with a live preview. You can change colours, cards, the top bar, details pages, the player and more, then save the theme for every user, including the TV apps.
+Restyle Jellyfin without writing CSS. Theme Builder adds a **Theme Editor** to the web client that changes the page live, beside you as you edit. You can change colours, cards, the top bar, details pages, the player and more, then save the theme for every user, including the TV apps.
 
 ## Requirements
 
@@ -28,13 +28,19 @@ Download the zip from the [latest release](https://github.com/TNT24/JellyfinThem
 ## Using it
 
 1. Open the user menu (your profile picture, top right) and choose **Theme Editor**. Only administrators see it.
-2. Change options on the right. The preview and the page behind it update live.
+2. Change options in the panel. The page beside it updates live; **Phone** and **TV** show your actual Jellyfin at that size.
    - The tabs (Look, Navigation, Posters, Details, Player, Extras) narrow the list down. It starts with the essentials; **Show all options** lists the rest, and anything you've changed always shows.
-   - Not sure which option styles something? Click the crosshair, then click it on the page.
+   - Not sure which option styles something? Click **Pick**, then click it on the page.
    - Small icons next to an option show where it works (browsers, phones, TV apps). Options that do nothing with your current settings are greyed out and say why.
    - The **TV** preview shows how buttons look when a TV remote focuses them.
-3. Try a **Preset**, search for options (everyday words work, like "rounded" or "wallpaper"), or click **Changed only** to review your edits.
-4. Click **Save & Reload**. The theme applies to everyone.
+3. Start from a **preset** or a saved theme, search for options (everyday words work, like "rounded" or "wallpaper"), or click **Changed only** to review your edits.
+4. Click **Save for everyone**.
+
+The **…** menu has the theme library:
+
+- **Saved themes:** keep several themes, and share the ones you like with your users in **My Theme**.
+- **Schedule:** show a theme between two dates every year, such as Christmas. It switches by itself, TV apps included.
+- **History:** your last 15 saves.
 
 The plugin's page in **Dashboard → Plugins → Theme Builder** shows status checks, the current theme and a changelog.
 
@@ -42,7 +48,7 @@ The plugin's page in **Dashboard → Plugins → Theme Builder** shows status ch
 
 - **Close without saving** discards everything (you're asked first).
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y) while editing.
-- **Previous save** brings back the theme from before your last save.
+- **History** brings back any of your last 15 saves.
 - **Export / Import** gives you a code to back up or share a theme.
 
 ## What you can change
@@ -60,14 +66,14 @@ The plugin's page in **Dashboard → Plugins → Theme Builder** shows status ch
 | **Night mode** | Automatic dimming at night (browsers only) |
 | **User themes** | Optional personal themes each user can pick from their menu (**My Theme**) |
 
-Presets include Jellyfin Default, OLED Black, Minimal, Netflix Red, Disney+, Apple TV+, Nord and Purple Haze.
+Presets include Jellyfin Default, OLED Black, Minimal, Netflix Red, Disney+, Apple TV+, Prime Video, HBO Max, Hulu, Nord and Purple Haze.
 
 ## How it reaches every device
 
 - **Browsers and the Android/iOS apps:** the plugin adds the theme and the editor to the web client through File Transformation.
 - **TV apps (Samsung Tizen, LG webOS):** these carry their own copy of the web client and only receive the server's **Custom CSS**. When you save, Theme Builder writes the theme into a marked block at the top of **Dashboard → General → Custom CSS**. Anything else you keep there is left untouched. If that block goes missing, the server puts it back when it starts.
 - TV apps show the theme but not the editor, personal themes, night mode or the per-title accent, which all need the browser script. TVs have no mouse, so the hover glow appears as a ring on the focused card instead.
-- After a plugin update, the theme is rebuilt the first time an administrator opens the web client, so new fixes reach the TV apps too.
+- The server builds the theme. It rebuilds it when it starts after a plugin update, and when a scheduled theme begins or ends, so TV apps follow along.
 
 ## Troubleshooting
 
@@ -79,7 +85,8 @@ Presets include Jellyfin Default, OLED Black, Minimal, Netflix Red, Disney+, App
 
 ```powershell
 dotnet build -c Release                  # bin/Release/net10.0/JellyfinThemeBuilder.dll
-powershell -File tests/run-tests.ps1     # editor tests in headless Chrome
+dotnet test tests/ThemeBuilder.Tests     # server tests
+powershell -File tests/run-tests.ps1     # browser tests in headless Chrome
 powershell -File build-release.ps1 -Changelog "What changed"
 ```
 
@@ -89,5 +96,7 @@ powershell -File build-release.ps1 -Changelog "What changed"
 2. Run `build-release.ps1 -Changelog "…"`.
 3. Commit and push, including `manifest.json`.
 4. Run `gh release create vX.Y.Z release/ThemeBuilder_X.Y.Z.0.zip` (the script prints the exact command).
+
+`JellyfinThemeBuilder.dll`, `Jint.dll` and `Acornima.dll` all have to be in the plugin folder; the release zip has them.
 
 Development notes and lessons learned are in [PLUGIN_NOTES.md](PLUGIN_NOTES.md).
