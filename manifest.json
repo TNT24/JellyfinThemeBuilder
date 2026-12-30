@@ -9,12 +9,12 @@
         "imageUrl":  "https://raw.githubusercontent.com/TNT24/JellyfinThemeBuilder/main/assets/thumb.jpg",
         "versions":  [
                          {
-                             "version":  "1.4.0.0",
-                             "changelog":  "Streaming presets now change the layout, not only the colours: side and floating menus, new banner styles and Home banner layouts. Pick your preset again and save to get them. Editor sections start closed. TVs: missing banner pictures, focus outline and text size fixed in TV apps that use the desktop layout, and clearer tabs in the TV layout.",
+                             "version":  "1.4.1.0",
+                             "changelog":  "The TV layout now looks much more like computers: artwork, logo and description on details pages, and the Home banner behind the top bar. Fixes repeating backgrounds and cut-off tabs on TVs, with a thinner outline around the selected poster. Seasons and episodes no longer repeat the show\u0027s name under its logo; the logo takes you back to the show. My Media titles are hidden by default.",
                              "targetAbi":  "12.1.0.0",
-                             "sourceUrl":  "https://github.com/TNT24/JellyfinThemeBuilder/releases/download/v1.4.0/ThemeBuilder_1.4.0.0.zip",
-                             "checksum":  "a4c8efb8882de1a8b5b291be98ebda9a",
-                             "timestamp":  "2026-12-30T20:29:11Z"
+                             "sourceUrl":  "https://github.com/TNT24/JellyfinThemeBuilder/releases/download/v1.4.1/ThemeBuilder_1.4.1.0.zip",
+                             "checksum":  "206086aa74cd4104a22a154d0e119990",
+                             "timestamp":  "2026-12-30T20:55:33Z"
                          }
                      ]
     }
